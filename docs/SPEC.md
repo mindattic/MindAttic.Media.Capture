@@ -10,6 +10,8 @@ status: living
 > in the tree. `docs/RELEASE.md` says which part of this the current milestone delivers.
 
 ## 1. Product definition
+In `docs/ECOSYSTEM.md` this is a **platform** repo: it owns **screen, game and audio capture** for every app and game, configured in one place.
+
 MindAttic.Media.Capture is programmatic and hand-driven video capture and screenshots for MindAttic apps and games:
 trailer footage, store shots, devlog clips, bug-repro video and agents' preview sets. It is for the owner and for the
 agents and apps that need evidence. Every recording is a time range cut from one rolling tape, so a replay can include
@@ -294,13 +296,13 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
   profile (in that order).
 - The `apps` setting has its own settings test — M.CAPT-T247 (proposed, awaiting approval as an automation-filed fix)
 
-### E8. Deploy and repo hygiene — M.CAPT-T232 — MS-45
-#### F8.1 R: deploy — M.CAPT-T238 — MS-45
+### E8. Runs from the standard install — M.CAPT-T232 — MS-45
+#### F8.1 Installed and redeployed from R: — M.CAPT-T238 — MS-45
 - Debug and Release both under `R:\MindAttic\Apps\MindAttic.Media.Capture` — M.CAPT-T228
 - Redeploy waits for (or skips) a running recording instead of killing it — M.CAPT-T53
   Acceptance: Given a recording in progress, when `run.ps1 -Redeploy` runs, then the recording is not lost.
 
-#### F8.2 Cleanup — M.CAPT-T239 — MS-45
+#### F8.2 No old installs or stray paths — M.CAPT-T239 — MS-45
 - Committed gitlinks (`M.CAPT-T12`, `main-tests`) and test output removed and ignored — M.CAPT-T71
 - `C:\Apps\MindAttic.Media.Capture` deleted — M.CAPT-T229
 
@@ -311,7 +313,7 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
   and system noise stay out of footage.
   Acceptance: Given music playing in another app, when a game is recorded with App audio, then only the game is heard.
 
-### E10. Retire one-release compatibility — M.CAPT-T309 — MS-98
+### E10. Only current roots and names — M.CAPT-T309 — MS-98
 #### F10.1 Legacy roots and names — M.CAPT-T310 — MS-98
 - **S10.1.1 Stop reading old roots** — M.CAPT-T311 — MS-98
   As the owner, I want `capture recover`, set listings and the Unity Open Capture Folder to stop reading
@@ -342,6 +344,8 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
 - **Compatibility:** runtime ids keep the pre-rename names (M.CAPT-LAW-5).
 
 ## 6. Interfaces and dependencies
+**Platform it relies on (docs/ECOSYSTEM.md):** MindAttic.Vault (per-app capture profiles, edited in Vault.Desktop), the shared run menu (`run.ps1`, MindAttic.Agency deploy-lib) for installs under R:, MindAttic.Agency, MindAttic.Tickets. Consumers: the Unity and Unreal games through its engine plugins.
+
 - **Uses:** ffmpeg on PATH; Playwright and Microsoft Edge (`capture web`); the deployed MindAttic.Browser (`capture run
   --url`); MindAttic Vault (tray settings).
 - **Used by:** MindAttic.Media.Viewer (opens preview sets, `mindattic.preview/1`); Unity games through
@@ -360,3 +364,4 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
 | Date | Change to scope | Ticket |
 |---|---|---|
 | 2026-11-30 | Specification written from README, BIBLE, docs, code and the ticket history. The windowed recorder (M.CAPT-T34 tree) moved to Never as superseded by the tray direction (M.CAPT-T245, M.CAPT-T248); per-app profiles became MS-45's E7; MS-98 finishes the product. | MAT-T370 |
+| 2026-11-30 | MAT-T462 source-to-sea pass: 7 renamed, 1 bucket reworded as an outcome (M.CAPT-T232: install and leftovers are one outcome, running from the standard install), 8 requires added, 1 platform re-point (deploy named as the shared run menu); E-release epic M.CAPT-T313 kept as the milestone's closing release | MAT-T466 |

@@ -265,14 +265,14 @@ _Nothing recorded yet._
 | M.CAPT-T229 | 2026-11-26 | chore | open | Delete the old C:\Apps\MindAttic.Media.Capture deploy (R:\MindAttic\Capture is media storage, not this; leave it) now that R:\MindAttic\Apps\MindAttic.Media.Capture runs from both Debug and Release. Outcome: the folder is gone | — |
 | M.CAPT-T230 | 2026-11-27 | feature | open | Fix the known bugs that drop, overwrite or misplace footage and manifests. | — |
 | M.CAPT-T231 | 2026-11-27 | feature | wont-do | Replace the tray icon with a normal windowed app pinned to Start (owner decision, M.CAPT-T34). | children done |
-| M.CAPT-T232 | 2026-11-27 | feature | open | Release on R:, safe redeploys, old install gone, repo free of committed worktrees. | — |
+| M.CAPT-T232 | 2026-11-27 | feature | open | Capture installs and runs from R:\MindAttic\Apps through the shared run menu, with no old copies, gitlinks or references left behind | — |
 | M.CAPT-T233 | 2026-11-27 | feature | open | Session end time and manifest writes are correct. | — |
 | M.CAPT-T234 | 2026-11-27 | feature | open | Exports read the right tape, survive console input and clean up dead tapes. | — |
 | M.CAPT-T235 | 2026-11-27 | feature | open | capture serve, WGC stop and same-second screenshots behave. | — |
 | M.CAPT-T236 | 2026-11-27 | feature | wont-do | The recorder's main window and taskbar recording state. | children done |
 | M.CAPT-T237 | 2026-11-27 | feature | wont-do | No tray icon or start-with-Windows; docs describe the window. | children done |
-| M.CAPT-T238 | 2026-11-27 | feature | open | Debug and Release under R:, redeploy safe during a recording. | — |
-| M.CAPT-T239 | 2026-11-27 | feature | open | Old C:\Apps install and committed gitlinks gone. | — |
+| M.CAPT-T238 | 2026-11-27 | feature | open | Debug and Release install under R: through the shared run menu, and a redeploy never cuts off a recording | — |
+| M.CAPT-T239 | 2026-11-27 | feature | open | No old C:\Apps install, stray gitlinks or old GridGame paths remain | — |
 | M.CAPT-T240 | 2026-11-27 | docs | wont-do | Rewrite README's Tray recorder section (and BIBLE 4.1) for the windowed recorder app from M.CAPT-T155..T157: window actions, taskbar recording state, hotkeys only while open, no start-with-Windows; mention pinning to Start. | MAT-T360 superseded by M.CAPT-T245/M.CAPT-T248: owner's 2026-11-28 direction builds on the tray icon (record-on-start from the tray menu, per-app profiles in the TaskIcon), replacing the 2026-10-19 windowed-app decision |
 | M.CAPT-T241 | 2026-11-27 | feature | wont-do | MS-45 check #2 (exists) fails: Release recorder app deployed under R: | portfolio reset: covered by the milestone's own tasks; the check passes when they are done (steward does not re-propose a declined check ticket) |
 | M.CAPT-T242 | 2026-11-28 | feature | closed | Frame feed fixed-step mode: game reads back every frame and waits for the host to take it; host ring source non-real-time (frame-index stamps, blocking sink, no lag valve), for SpaceGod.Unreal US-T944/US-T946 | f7f56f9 |
@@ -342,7 +342,7 @@ _Nothing recorded yet._
 | M.CAPT-T306 | 2026-11-30 | feature | open | Capture an app's own sound instead of the whole system mix | — |
 | M.CAPT-T307 | 2026-11-30 | feature | open | WASAPI process loopback for App audio | — |
 | M.CAPT-T308 | 2026-11-30 | feature | open | As a creator, I want App audio to capture only the recorded app's sound, so that other apps and system noise stay out of footage | — |
-| M.CAPT-T309 | 2026-11-30 | feature | open | Drop the reads and names kept for one release after the Media roots move and the rename | — |
+| M.CAPT-T309 | 2026-11-30 | feature | open | Capture reads only the current Media roots and agent name; the one-release compatibility shims are gone | — |
 | M.CAPT-T310 | 2026-11-30 | feature | open | Old roots and the old agent name | — |
 | M.CAPT-T311 | 2026-11-30 | feature | open | As the owner, I want capture recover, set listings and the Unity Open Capture Folder to stop reading R:\MindAttic\Capture and R:\MindAttic\Preview, so that only the Media roots exist | — |
 | M.CAPT-T312 | 2026-11-30 | feature | open | As a maintainer, I want the MindAttic.Capture.Agent product name no longer accepted, so that only MindAttic.Media.Capture.Agent remains | — |
