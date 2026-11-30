@@ -4,6 +4,12 @@ Programmatic video capture and screenshots for MindAttic games and apps: trailer
 
 ![C#](https://img.shields.io/badge/C%23-.NET%2010-512BD4) ![Platform](https://img.shields.io/badge/platform-Windows-0078D4) ![Unity](https://img.shields.io/badge/Unity-6-black) ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
+## Scope
+
+The complete product, every epic, feature and story built or still to build, is [docs/SPEC.md](SPEC.md). The current
+finish line, milestone MS-45 "Media.Capture stable recorder", is [docs/RELEASE.md](RELEASE.md); MS-98 (app-only audio,
+Media roots only, release 1.2) finishes the product after it.
+
 ## Why
 
 - Get trailer, store-shot and devlog footage as a by-product of playing, not a separate recording session.
