@@ -120,6 +120,21 @@ public class TraySettingsTests
     }
 
     [Test]
+    public void Setting_Apps_ImportRoundTripAndTrackWhichAreWatched()
+    {
+        WriteLegacy("""{ "Apps": [ { "Path": "C:\\Games\\Debug\\App.exe", "Armed": true, "Always": false } ] }""");
+        var app = Load().Apps.Single();
+        Assert.That((app.Path, app.Armed, app.Always), Is.EqualTo((@"C:\Games\Debug\App.exe", true, false)));
+        Assert.That(app.Watching, Is.True, "Armed or Always means watched");
+        Assert.That(app.Name, Is.EqualTo("App.exe (Debug)"), "file and its folder, so two builds read apart");
+        Assert.That(app.Is(@"c:\games\debug\app.exe"), Is.True, "paths compare case-insensitively");
+        var s = RoundTrip(Store(), x => x.App(@"C:\Games\Release\App.exe").Always = true);
+        var added = s.Apps.Single(a => a.Path == @"C:\Games\Release\App.exe");
+        Assert.That((added.Always, added.Watching), Is.EqualTo((true, true)), "App() adds it when it isn't one yet");
+        Assert.That(s.App(@"C:\Games\Release\App.exe"), Is.SameAs(added), "App() returns the existing entry, not a new one");
+    }
+
+    [Test]
     public void EverySettingHasItsOwnTest()
     {
         var tested = GetType().GetMethods().Select(m => m.Name).Where(n => n.StartsWith("Setting_")).ToList();
