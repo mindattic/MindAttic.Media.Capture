@@ -107,7 +107,7 @@ public class FrameRingTests
     {
         Assert.That(() => FrameRingSource.Open(Guid.NewGuid().ToString("B")),
             Throws.TypeOf<CaptureException>().With.Property(nameof(CaptureException.Error)).EqualTo(CaptureError.TargetNotFound));
-        _view.Write(4, 2u);
+        _view.Write(4, (uint)FrameRingSource.Version + 1);
         Assert.That(() => FrameRingSource.Open(_name), Throws.TypeOf<CaptureException>());
         _view.Write(4, 1u);
         _view.Write(0, 0u);
