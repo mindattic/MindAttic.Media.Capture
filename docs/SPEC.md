@@ -364,4 +364,4 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
 | Date | Change to scope | Ticket |
 |---|---|---|
 | 2026-11-30 | Specification written from README, BIBLE, docs, code and the ticket history. The windowed recorder (M.CAPT-T34 tree) moved to Never as superseded by the tray direction (M.CAPT-T245, M.CAPT-T248); per-app profiles became MS-45's E7; MS-98 finishes the product. | MAT-T370 |
-| 2026-11-30 | MAT-T462 source-to-sea pass: 7 renamed, 1 bucket reworded as an outcome (M.CAPT-T232: install and leftovers are one outcome, running from the standard install), 8 requires added, 1 platform re-point (deploy named as the shared run menu); E-release epic M.CAPT-T313 kept as the milestone's closing release | MAT-T466 |
+| 2026-11-30 | MAT-T462 single-source pass: 7 renamed, 1 bucket reworded as an outcome (M.CAPT-T232: install and leftovers are one outcome, running from the standard install), 8 requires added, 1 platform re-point (deploy named as the shared run menu); E-release epic M.CAPT-T313 kept as the milestone's closing release | MAT-T466 |
