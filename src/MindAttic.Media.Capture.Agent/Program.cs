@@ -349,10 +349,19 @@ namespace MindAttic.Media.Capture.Agent
                     var all = new List<Task>(waits) { saveTask };
                     if (enter is not null) all.Add(enter);
                     var finished = await Task.WhenAny(all);
-                    if (onSave is not null && (finished == saveTask || finished == enter))
+                    // A stray `capture save` has nothing to do here when this command has no save action of its
+                    // own (record/run/serve): swallow the signal instead of falling through to `return`, which
+                    // would otherwise stop this unrelated session as a side effect.
+                    if (finished == saveTask)
                     {
-                        if (finished == saveTask) saveTask = WaitHandleTask(save);
-                        else enter = null;
+                        saveTask = WaitHandleTask(save);
+                        if (onSave is null) continue;
+                        await onSave();
+                        continue;
+                    }
+                    if (onSave is not null && finished == enter)
+                    {
+                        enter = null;
                         await onSave();
                         continue;
                     }
