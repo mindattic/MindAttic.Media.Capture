@@ -259,27 +259,33 @@ internal sealed class FfmpegProcess : IAsyncDisposable
     }
 #endif
 
-    /// <summary>Runs ffmpeg to completion, optionally feeding <paramref name="stdin"/>; non-zero exit throws with ffmpeg's error.</summary>
+    /// <summary>
+    /// Runs ffmpeg to completion, optionally feeding <paramref name="stdin"/>; non-zero exit throws with ffmpeg's error.
+    /// Stdin is always redirected, even with no data to feed, so a keystroke in whatever console launched us
+    /// never reaches ffmpeg's own stdin-based controls (e.g. 'q') and aborts the export.
+    /// </summary>
     public static async Task RunAsync(string exe, IReadOnlyList<string> args, ICaptureLog log, CancellationToken ct, byte[]? stdin = null)
     {
-        var p = new FfmpegProcess(exe, args, redirectStdin: stdin is not null, dataStdin: stdin is not null);
+        var p = new FfmpegProcess(exe, args, redirectStdin: true, dataStdin: stdin is not null);
         try
         {
             p.Launch(log);
             try
             {
-                if (stdin is not null)
+                var input = p._process.StandardInput.BaseStream;
+                try
                 {
-                    try
-                    {
-                        var input = p._process.StandardInput.BaseStream;
-                        await input.WriteAsync(stdin, 0, stdin.Length, ct).ConfigureAwait(false);
-                        input.Close();
-                    }
-                    catch (IOException)
-                    {
-                        // ffmpeg exited before reading all its input; its exit code and stderr below say why.
-                    }
+                    if (stdin is not null) await input.WriteAsync(stdin, 0, stdin.Length, ct).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    // ffmpeg exited before reading all its input; its exit code and stderr below say why.
+                }
+                finally
+                {
+                    // Closed either way: with no data this is immediate EOF, so ffmpeg never blocks on input
+                    // it'll never get, and the pipe handle is never left open.
+                    input.Close();
                 }
                 await p._process.WaitForExitCompatAsync(ct).ConfigureAwait(false);
             }
