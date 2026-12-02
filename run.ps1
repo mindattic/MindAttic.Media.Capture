@@ -55,9 +55,31 @@ $Override = @{
         $bin = Join-Path $env:LOCALAPPDATA 'MindAttic\Capture\bin'
         $tray = Join-Path $bin 'capture-tray.exe'
         $installedTray = @(Get-Process 'capture-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $tray })
-        $installedTray | Stop-Process -Force
-        & (Join-Path $repoRoot 'tools\install.ps1') -From $Out
-        if ($installedTray.Count) { Start-Process -FilePath $tray -WorkingDirectory $bin }
+        $skipInstall = $false
+        if ($installedTray.Count) {
+            # Held open (FileShare::None) by the tray for as long as it's recording (Recorder.cs, M.CAPT-T53); a
+            # crash releases the OS lock at once, so a stale file never wedges this check.
+            $recordingLock = Join-Path (Split-Path -Parent $bin) 'recording.lock'
+            $deadline = (Get-Date).AddMinutes(5)
+            $waiting = $false
+            while (Test-Path -LiteralPath $recordingLock) {
+                $locked = $true
+                try { ([System.IO.File]::Open($recordingLock, 'Open', 'ReadWrite', 'None')).Close(); $locked = $false } catch [System.IO.IOException] { }
+                if (-not $locked) { break }
+                if ((Get-Date) -ge $deadline) {
+                    Write-Host "  A recording is still active in the installed tray after waiting 5 minutes; skipping install so it isn't killed mid-recording. Re-run Redeploy once it finishes." -ForegroundColor Yellow
+                    $skipInstall = $true
+                    break
+                }
+                if (-not $waiting) { Write-Host "  Waiting for an active recording in the installed tray to finish before redeploying..." -ForegroundColor Yellow; $waiting = $true }
+                Start-Sleep -Seconds 5
+            }
+        }
+        if (-not $skipInstall) {
+            $installedTray | Stop-Process -Force
+            & (Join-Path $repoRoot 'tools\install.ps1') -From $Out
+            if ($installedTray.Count) { Start-Process -FilePath $tray -WorkingDirectory $bin }
+        }
 
         foreach ($apps in 'C:\Apps', (Join-Path $env:LOCALAPPDATA 'Programs')) {
             foreach ($oldName in 'MindAttic.Media.Capture', 'MindAttic.Capture') {

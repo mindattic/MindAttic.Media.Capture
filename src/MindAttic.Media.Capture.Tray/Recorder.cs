@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using MindAttic.Media.Capture.Windows;
 
 namespace MindAttic.Media.Capture.Tray;
@@ -8,9 +9,16 @@ internal enum RecorderState { Idle, Starting, Recording, Stopping }
 /// <summary>One recording at a time: an engine is started for the chosen target and disposed when it stops.</summary>
 internal sealed class Recorder : IAsyncDisposable
 {
+    // Held open (FileShare.None) for as long as a recording runs, beside settings.json; run.ps1's Redeploy step
+    // tries to open it exclusively before stopping the installed tray, so it never kills a live recording
+    // (M.CAPT-T53). A crash releases the OS lock immediately, so a stale file never wedges the check.
+    public static readonly string LockPath =
+        Path.Combine(Path.GetDirectoryName(AgentLocator.InstallDir)!, "recording.lock");
+
     private readonly Func<string, CaptureOptions> _options;
     private readonly Stopwatch _clock = new();
     private CaptureEngine? _engine;
+    private FileStream? _recordingLock;
     // The recording the engine exported itself when its shut-off valve stopped it.
     private volatile CaptureResult? _valveExport;
 
@@ -55,6 +63,12 @@ internal sealed class Recorder : IAsyncDisposable
             SetState(RecorderState.Idle);
             throw;
         }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LockPath)!);
+            _recordingLock = new FileStream(LockPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch { /* best-effort marker for run.ps1; never blocks a recording that already started */ }
         Target = target;
         Label = label;
         _clock.Restart();
@@ -75,6 +89,9 @@ internal sealed class Recorder : IAsyncDisposable
         {
             await _engine.DisposeAsync();
             _engine = null;
+            _recordingLock?.Dispose();
+            _recordingLock = null;
+            try { File.Delete(LockPath); } catch { /* best-effort; the released lock is what matters */ }
             // A screenshot taken mid-recording moved LastSessionFolder; the stop report belongs to the recording.
             LastSessionFolder = _recordingFolder;
             SetState(RecorderState.Idle);
