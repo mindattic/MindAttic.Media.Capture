@@ -342,6 +342,8 @@ public sealed class OutputManager
 
     internal void SaveManifest()
     {
+        // The kill switch means the engine never ran, so "recording was requested" alone must not conjure a manifest.
+        if (!_options.Enabled) return;
         // Snapshot and write under one lock, so concurrent saves reach the file in snapshot order and never collide on it.
         lock (_manifestWriteGate)
         {

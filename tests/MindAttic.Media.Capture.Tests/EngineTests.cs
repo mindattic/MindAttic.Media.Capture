@@ -493,6 +493,14 @@ public class EngineTests
     }
 
     [Test]
+    public async Task Disabled_capture_with_session_recording_requested_writes_no_manifest()
+    {
+        await using var engine = await CaptureEngine.StartNewAsync(new SyntheticHost(),
+            Options(o => { o.Enabled = false; o.SessionRecording = true; }));
+        Assert.That(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), Is.Empty);
+    }
+
+    [Test]
     public void Static_facade_is_safe_before_init() =>
         Assert.DoesNotThrow(() =>
         {
