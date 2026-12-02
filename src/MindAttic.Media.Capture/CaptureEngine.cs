@@ -882,9 +882,11 @@ public sealed class CaptureEngine : ICapture
         var tape = _tape;
         if (tape is not null)
         {
-            var end = tape.Now;
             try { await tape.StopAsync().ConfigureAwait(false); }
             catch (Exception ex) { _log.Error("Stopping the tape failed; shutting down anyway.", ex); }
+            // Read after the tape has fully stopped: StopAsync flushes the last buffered frames, which
+            // advances Now; reading it beforehand would cut the finalized export short by that tail.
+            var end = tape.Now;
             Diagnostics.FramesWritten = tape.FramesWritten;
             Diagnostics.FramesDropped = tape.FramesDropped;
             Diagnostics.MaxEncoderLagSeconds = tape.MaxLagSeconds;
