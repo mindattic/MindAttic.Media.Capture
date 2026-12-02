@@ -72,12 +72,16 @@ public static class SessionFinalizer
             File.WriteAllText(output.Files[0] + ".json", json.Serialize(sidecar));
             if (manifest is not null)
             {
-                manifest.Captures.Add(new ManifestCapture
+                // The session can still be running (a dead tape gets replaced and re-finalized mid-session, not just
+                // at shutdown), and the export above can take a while. Re-read the manifest instead of writing back
+                // the copy read before it, so events/markers/captures the live session saved meanwhile aren't lost.
+                var latest = ReadManifest(manifestPath, json, log) ?? manifest;
+                latest.Captures.Add(new ManifestCapture
                 {
                     Kind = "session", Tag = result.Tag, At = state.CreatedAt, DurationSeconds = output.DurationSeconds, Files = output.Files.ToList(),
                 });
-                manifest.Ended ??= DateTimeOffset.Now;
-                File.WriteAllText(manifestPath, json.Serialize(manifest));
+                latest.Ended ??= DateTimeOffset.Now;
+                File.WriteAllText(manifestPath, json.Serialize(latest));
             }
             log.Info($"Session exported in {sw.Elapsed.TotalSeconds:0}s: {string.Join(", ", output.Files)}");
             lockFile.Dispose();
@@ -123,6 +127,19 @@ public static class SessionFinalizer
             }
         }
         return recovered;
+    }
+
+    private static SessionManifest? ReadManifest(string manifestPath, ICaptureJson json, ICaptureLog log)
+    {
+        try
+        {
+            return File.Exists(manifestPath) ? json.Deserialize<SessionManifest>(File.ReadAllText(manifestPath)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CaptureException)
+        {
+            log.Warn($"Could not re-read {manifestPath}; keeping the copy read before the export.", ex);
+            return null;
+        }
     }
 
     /// <summary>Deletes a tape folder, then its session staging folder and .staging when they become empty.</summary>
