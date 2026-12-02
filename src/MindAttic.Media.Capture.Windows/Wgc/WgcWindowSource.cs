@@ -198,12 +198,14 @@ public sealed class WgcWindowSource : PushVideoSource
         _running = false;
         _pump?.Join(TimeSpan.FromSeconds(2));
         if (_pool is { } pool) pool.FrameArrived -= OnFrameArrived;
-        _session?.Dispose();
-        _pool?.Dispose();
-        _session = null;
-        _pool = null;
+        // Held so a callback already mid-copy (holding this same lock) finishes before the
+        // pool/session/device/staging texture it's using get disposed out from under it.
         lock (_d3dGate)
         {
+            _session?.Dispose();
+            _pool?.Dispose();
+            _session = null;
+            _pool = null;
             _staging?.Dispose();
             _device?.Dispose();
             _staging = null;
