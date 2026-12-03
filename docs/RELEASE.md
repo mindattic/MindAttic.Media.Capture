@@ -15,14 +15,14 @@ shots, devlog clips, bug-repro video), used by the owner and wired into MindAtti
 ## 2. The milestone: Media.Capture stable recorder {#milestone}
 - **Milestone:** MS-45, "Media.Capture stable recorder"
 - **Published means:** NuGet packages in `C:\LocalNuGet` (already at 1.1.0 / Sets 2.1.0) and the agent plus recorder
-  app installed from `R:\MindAttic\Apps\MindAttic.Media.Capture\{Debug,Release}`.
+  app installed from `R:\Apps\MindAttic.Media.Capture`.
 - **The natural stopping point:** the feature set is broad and already shipped (engines, preview sets, web capture,
   MCP). What stands between it and a finished tool is per-app capture profiles kept in the tray app (owner, 2026-11-28), the known bugs that lose or misplace footage, and a clean deploy. When those land, Capture is done
   until a new engine or consumer actually needs something.
 
 ## 3. Done when (acceptance checks)
 1. build — `MindAttic.Media.Capture.slnx` builds clean on main.
-2. exists — `R:\MindAttic\Apps\MindAttic.Media.Capture\Release\capture-tray.exe` (the recorder app) and `capture.exe`.
+2. exists — `R:\Apps\MindAttic.Media.Capture\capture-tray.exe` (the recorder app) and `capture.exe`.
 3. harness — `MindAttic.Media.Capture.Tests` passes.
 4. signoff — the owner ticks an app in the tray, launches it, and gets its recording with that app's profile; records an area by hand and gets the files.
 

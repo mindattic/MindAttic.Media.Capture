@@ -60,7 +60,7 @@ The agent and the tray recorder are installed together (see Install and deploy b
 
 `run.ps1` (or a double-click on `run.bat` beside it) opens the MindAttic run menu from the shared `deploy-lib.ps1`:
 
-1. **Redeploy** builds the agent (`capture.exe`) and tray recorder (`capture-tray.exe`) to `R:\MindAttic\Apps\MindAttic.Media.Capture\Debug` and `\Release` (both framework-dependent), then installs the Release build.
+1. **Redeploy** builds the agent (`capture.exe`) and tray recorder (`capture-tray.exe`) Release (framework-dependent) flat into `R:\Apps\MindAttic.Media.Capture` (the Release folder, MAT-T550), then installs the Release build.
 2. **Run Debug** runs `Debug\capture-tray.exe` in the console; extra arguments pass through.
 3. **Run Release** starts `Release\capture-tray.exe` as a double-click would.
 
@@ -172,7 +172,7 @@ surprise; in the editor use **MindAttic ▸ Capture** to record Play Mode. Game 
 with `CaptureUnity.Raise("battle-complete")`; to bring in rules, pass `-capture-config path.json`
 explicitly.
 
-**Websites:** `R:\MindAttic\Apps\MindAttic.Browser\Release\MindAttic.Browser.exe <url | site folder> -capture video`. Capture
+**Websites:** `R:\Apps\MindAttic.Browser\MindAttic.Browser.exe <url | site folder> -capture video`. Capture
 always uses this deployed copy of [MindAttic.Browser](https://github.com/mindattic/MindAttic.Browser) (`capture run --url`
 included); deploy or refresh it with that repo's `run.ps1`. A folder is served at
 `https://<folder>.local/`, and its captures are named after the folder (`mindattic.com\mindattic.com_<timestamp>.mkv`)
@@ -426,7 +426,7 @@ The repo, projects, packages, namespaces and Unity package were renamed to MindA
 | namespaces `MindAttic.Capture.*` | `MindAttic.Media.Capture.*` |
 | Unity `com.mindattic.capture` (`unity/com.mindattic.capture`) | `com.mindattic.media.capture` (`unity/com.mindattic.media.capture`) |
 | `MindAttic.Capture.slnx`, github.com/mindattic/MindAttic.Capture | `MindAttic.Media.Capture.slnx`, github.com/mindattic/MindAttic.Media.Capture |
-| `C:\Apps\MindAttic.Capture`, "MindAttic Capture" shortcut | `R:\MindAttic\Apps\MindAttic.Media.Capture`, "MindAttic Media Capture" shortcut (`run.ps1` removes the old ones) |
+| `C:\Apps\MindAttic.Capture`, "MindAttic Capture" shortcut | `R:\Apps\MindAttic.Media.Capture`, "MindAttic Media Capture" shortcut |
 
 To move a consumer: change each `PackageReference` id (and version to 1.0.0), replace `using MindAttic.Capture`
 with `using MindAttic.Media.Capture`, and point `Packages/manifest.json` at

@@ -6,10 +6,10 @@
 .DESCRIPTION
     A thin wrapper over the shared deploy-lib.ps1 (Invoke-AppRun, MAT-T300). run.bat beside it (written by
     deploy-lib.ps1's Write-RunBat) opens the same menu on a double-click.
-      1) Redeploy     builds the capture agent (capture.exe) and the tray recorder (capture-tray.exe) to
-                      R:\MindAttic\Apps\MindAttic.Media.Capture\{Debug,Release}, both framework-dependent
-      2) Run Debug    R:\...\Debug\capture-tray.exe in this console; extra arguments pass through
-      3) Run Release  R:\...\Release\capture-tray.exe, started the way a double-click would start it
+      1) Redeploy     builds the capture agent (capture.exe) and the tray recorder (capture-tray.exe), Release,
+                      framework-dependent, flat into <Release folder>\MindAttic.Media.Capture (R:\Apps, MAT-T550)
+      2) Run Debug    the repo's Debug tray in this console; extra arguments pass through
+      3) Run Release  the deployed capture-tray.exe, started the way a double-click would start it
     Picks combine: 13 is Deploy & Run. Unattended callers (agents, /deploy) pass -Redeploy: no switch opens the menu.
 
     Capture's own differences, in the override block below:
@@ -18,14 +18,13 @@
       - PostBuild runs the tray with --write-settings-manifest so MindAttic Vault shows this build's settings.
       - After the Release build it stops the tray running from %LOCALAPPDATA%\MindAttic\Capture\bin, installs that
         build there (tools\install.ps1 -From: DesktopCapture finds capture.exe there, and the "MindAttic Media
-        Capture" desktop shortcut opens the tray from there), restarts the tray if it was running, and removes the
-        old launcher folders (C:\Apps or %LOCALAPPDATA%\Programs, as MindAttic.Media.Capture or MindAttic.Capture).
+        Capture" desktop shortcut opens the tray from there) and restarts the tray if it was running.
 
     Callers from before the shared menu: -Launch means -Redeploy -RunRelease, -Force means -Redeploy.
 
 .EXAMPLE
     .\run.ps1                    the menu
-    .\run.ps1 -Redeploy          build both configs and install the Release build
+    .\run.ps1 -Redeploy          build Release, deploy it and install it
     .\run.ps1 -Redeploy -RunRelease -DryRun
 #>
 param(
@@ -81,15 +80,6 @@ $Override = @{
             if ($installedTray.Count) { Start-Process -FilePath $tray -WorkingDirectory $bin }
         }
 
-        foreach ($apps in 'C:\Apps', (Join-Path $env:LOCALAPPDATA 'Programs')) {
-            foreach ($oldName in 'MindAttic.Media.Capture', 'MindAttic.Capture') {
-                $oldDir = Join-Path $apps $oldName
-                if (Test-Path -LiteralPath $oldDir) {
-                    Remove-Item -LiteralPath $oldDir -Recurse -Force
-                    Write-Host "  Removed old launcher folder $oldDir" -ForegroundColor DarkGray
-                }
-            }
-        }
     }
 }
 

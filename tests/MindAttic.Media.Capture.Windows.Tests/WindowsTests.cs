@@ -17,7 +17,7 @@ public class BrowserLocatorTests
 {
     [Test]
     public void Capture_always_drives_the_browser_Release_deploy() =>
-        Assert.That(BrowserLocator.DeployedPath, Is.EqualTo(@"R:\MindAttic\Apps\MindAttic.Browser\Release\MindAttic.Browser.exe"));
+        Assert.That(BrowserLocator.DeployedPath, Is.EqualTo(@"R:\Apps\MindAttic.Browser\MindAttic.Browser.exe"));
 
     [Test]
     public void A_missing_deployment_fails_loudly_with_how_to_deploy()

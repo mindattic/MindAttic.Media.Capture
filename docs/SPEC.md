@@ -18,7 +18,7 @@ agents and apps that need evidence. Every recording is a time range cut from one
 the seconds before the event. Hosts wire it in one line (WPF, WebView2, Windows, Unity, Unreal) or record with no code
 at all (`capture.exe`, the tray recorder). The finished product records any MindAttic app or game by hand or on its
 start, with each app's capture profile kept in the tray app, never loses footage, never stalls its host, stays out of
-shipped builds, and runs from `R:\MindAttic\Apps\MindAttic.Media.Capture`.
+shipped builds, and runs from `R:\Apps\MindAttic.Media.Capture`.
 
 ## 2. Scope boundary
 ### 2.1 In the product
@@ -298,7 +298,7 @@ Every app's capture profile lives in the tray app; engine plugins record only wh
 
 ### E8. Runs from the standard install — M.CAPT-T232 — MS-45
 #### F8.1 Installed and redeployed from R: — M.CAPT-T238 — MS-45
-- Debug and Release both under `R:\MindAttic\Apps\MindAttic.Media.Capture` — M.CAPT-T228
+- Debug and Release both under `R:\Apps\MindAttic.Media.Capture` — M.CAPT-T228
 - Redeploy waits for (or skips) a running recording instead of killing it — M.CAPT-T53
   Acceptance: Given a recording in progress, when `run.ps1 -Redeploy` runs, then the recording is not lost.
 

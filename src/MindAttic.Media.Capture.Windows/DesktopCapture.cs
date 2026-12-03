@@ -99,13 +99,13 @@ public static class AgentLocator
 }
 
 /// <summary>
-/// The MindAttic Browser that capture drives: always the Release deploy in R:\MindAttic\Apps (published by
+/// The MindAttic Browser that capture drives: always the Release deploy in the Release folder, R:\Apps (published by
 /// MindAttic.Browser's run.ps1), never a dev build or an older install elsewhere.
 /// </summary>
 public static class BrowserLocator
 {
     /// <summary>The deployed browser.</summary>
-    public const string DeployedPath = @"R:\MindAttic\Apps\MindAttic.Browser\Release\MindAttic.Browser.exe";
+    public const string DeployedPath = @"R:\Apps\MindAttic.Browser\MindAttic.Browser.exe";
 
     /// <summary>The deployed browser, or a <see cref="CaptureException"/> saying how to deploy it.</summary>
     public static string Require(string path = DeployedPath) =>

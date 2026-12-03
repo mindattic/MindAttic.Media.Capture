@@ -85,7 +85,7 @@ Inherits `MindAttic.HouseRules.md` by reference.
 - Unreal plugin runtime, Blueprint API, editor menu and README (M.CAPT-T189..T196, 21c038f).
 - Desktop integration tests skip instead of failing on a locked workstation (c875be4, M.CAPT-T218).
 - `run.ps1` is the shared run menu (9389b38, MAT-T300); as of 2026-11-27 only the Debug build is under
-  `R:\MindAttic\Apps\MindAttic.Media.Capture`, and the old `C:\Apps\MindAttic.Media.Capture` still exists.
+  `R:\Apps\MindAttic.Media.Capture`, and the old `C:\Apps\MindAttic.Media.Capture` still exists.
 
 ## 7. Active frontier {#M.CAPT-§7}
 See `docs/RELEASE.md` for the milestone, its epics and what is out of scope; designs in `docs/design/`.
