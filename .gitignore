@@ -10,3 +10,7 @@ TestResults/
 
 .claude/quicksave.md
 artifacts/
+
+# per-run test output (MAT-T541)
+main-tests-results/
+main-bisect-results/
