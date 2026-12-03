@@ -253,7 +253,8 @@ One-line wiring for WPF, WebView2, Windows apps, Unity and Unreal.
   Evidence: README "Tray recorder".
 - **S5.2.3 Installed agent and recorder** — M.CAPT-T305 — built
   As the owner, I want `run.ps1` to build the agent and recorder and install the Release build to
-  `%LOCALAPPDATA%\MindAttic\Capture\bin` with a desktop shortcut, so that apps find the agent.
+  the deploy's `Run` folder, `<Release folder>\MindAttic.Media.Capture\Run` (MAT-T550), with a desktop shortcut,
+  so that apps find the agent.
   Acceptance: Given `run.ps1 -Redeploy`, when it finishes, then `capture.exe` is in the install folder.
   Evidence: 9389b38 (MAT-T300).
 

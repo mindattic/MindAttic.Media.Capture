@@ -73,7 +73,7 @@ Picks combine: `13` is Deploy & Run.
 .\run.ps1 -Redeploy -DryRun       # print what it would build
 ```
 
-- The Release build is installed to `%LOCALAPPDATA%\MindAttic\Capture\bin`, where `DesktopCapture` finds the agent for other apps; the desktop shortcut `MindAttic Media Capture` opens the tray recorder there. A tray running from there is stopped for the install and started again afterwards.
+- The Release build is deployed once, to `<Release folder>\MindAttic.Media.Capture` (`R:\Apps` here, MAT-T550), and installed to that deploy's `Run` folder, where `DesktopCapture` finds the agent for other apps (it still looks in the pre-MAT-T550 `%LOCALAPPDATA%\MindAttic\Capture\bin` too); the desktop shortcut `MindAttic Media Capture` opens the tray recorder there. The tray and apps' exports run from `Run`, not the deploy folder itself, because the redeploy's swap force-stops any process running an exe it replaces and `Run` is on deploy-lib's Keep list: the install step waits out a recording, stops a tray running from there and starts it again afterwards.
 - Each build runs `capture-tray.exe --write-settings-manifest`, so MindAttic Vault shows that build's settings.
 - It removes the old launcher folders (`C:\Apps\MindAttic.Media.Capture`, `C:\Apps\MindAttic.Capture`, or the same under `%LOCALAPPDATA%\Programs`).
 - `tools\install.ps1` is the underlying installer (it publishes on its own, or copies a build with `-From <folder>`); add `-AddToPath` to get `capture` on PATH everywhere. A file in use is renamed to `*.old` and replaced, so installing is safe while an export runs.
@@ -435,7 +435,7 @@ with `using MindAttic.Media.Capture`, and point `Packages/manifest.json` at
 
 These names stay on purpose, so installed tools, scripts and saved output keep working:
 
-- the `capture.exe` and `capture-tray.exe` executables, installed in `%LOCALAPPDATA%\MindAttic\Capture\bin`, with
+- the `capture.exe` and `capture-tray.exe` executables, installed in `<Release folder>\MindAttic.Media.Capture\Run`, with
   `tray.json` and `agent.json` beside them in `%LOCALAPPDATA%\MindAttic\Capture`;
 - the `MINDATTIC_CAPTURE` define, the `MINDATTIC_CAPTURE_*` environment variables (`MINDATTIC_CAPTURE_AGENT`) and
   the `MindAtticCaptureStrip` MSBuild property;

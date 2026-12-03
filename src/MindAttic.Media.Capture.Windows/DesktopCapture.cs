@@ -69,20 +69,52 @@ public static class AgentLocator
     /// <summary>The agent's product name before the MindAttic.Media.Capture rename; an older capture.exe still counts.</summary>
     public const string LegacyProductName = "MindAttic.Capture.Agent";
 
-    /// <summary>Where tools/install.ps1 puts the agent.</summary>
-    public static readonly string InstallDir = Path.Combine(
+    /// <summary>
+    /// Where tools/install.ps1 puts the agent: the Run folder of the one Release deploy,
+    /// <c>&lt;Release folder&gt;\MindAttic.Media.Capture\Run</c> (MAT-T550), which a redeploy never stops or overwrites.
+    /// </summary>
+    public static readonly string InstallDir = Path.Combine(ReleaseFolder(), "MindAttic.Media.Capture", "Run");
+
+    /// <summary>Where tools/install.ps1 put the agent before MAT-T550, still found on machines not yet redeployed.</summary>
+    public static readonly string LegacyInstallDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindAttic", "Capture", "bin");
 
-    /// <summary>MINDATTIC_CAPTURE_AGENT, next to the app, the install folder, then PATH. Null when not installed.</summary>
+    /// <summary>MINDATTIC_CAPTURE_AGENT, next to the app, the install folders, then PATH. Null when not installed.</summary>
     public static string? Find()
     {
         var candidates = new List<string>();
         if (Environment.GetEnvironmentVariable("MINDATTIC_CAPTURE_AGENT") is { Length: > 0 } env) candidates.Add(env);
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "capture.exe"));
         candidates.Add(Path.Combine(InstallDir, "capture.exe"));
+        candidates.Add(Path.Combine(LegacyInstallDir, "capture.exe"));
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             candidates.Add(Path.Combine(dir.Trim('"'), "capture.exe"));
         return candidates.FirstOrDefault(IsAgent);
+    }
+
+    /// <summary>
+    /// The Release folder, resolved as mindattic-agent-standard\shared\paths.ps1 does: MINDATTIC_RELEASE, then
+    /// setup.json's ReleaseFolder, then &lt;Temp folder&gt;\Apps (MINDATTIC_TEMP, setup.json's TempFolder, R:\).
+    /// </summary>
+    internal static string ReleaseFolder()
+    {
+        var setup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindAttic", "Setup", "setup.json");
+        string? Pick(string envVar, string key)
+        {
+            if (Environment.GetEnvironmentVariable(envVar) is { Length: > 0 } env) return env.Trim();
+            try
+            {
+                if (!File.Exists(setup)) return null;
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(setup));
+                return doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+                    && v.GetString() is { Length: > 0 } s ? s.Trim() : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return null;
+            }
+        }
+        return Pick("MINDATTIC_RELEASE", "ReleaseFolder") ?? Path.Combine(Pick("MINDATTIC_TEMP", "TempFolder") ?? @"R:\", "Apps");
     }
 
     internal static bool IsAgent(string path)

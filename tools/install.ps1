@@ -1,13 +1,20 @@
-# Publishes the capture agent (capture.exe) and the tray recorder (capture-tray.exe) to %LOCALAPPDATA%\MindAttic\Capture\bin,
-# and puts a "MindAttic Media Capture" shortcut to the tray recorder on the desktop.
+# Publishes the capture agent (capture.exe) and the tray recorder (capture-tray.exe) to the Run folder of the one
+# Release deploy, <Release folder>\MindAttic.Media.Capture\Run (R:\Apps\... here, MAT-T550), and puts a "MindAttic Media
+# Capture" shortcut to the tray recorder on the desktop.
 # Apps find the agent there to export sessions after they exit; add the folder to PATH to use `capture` anywhere.
+# The tray and running exports run from Run, not from the deploy folder itself: a redeploy's swap force-stops any
+# process running an exe it replaces, and Run is on deploy-lib's Keep list, so only this script touches it.
 # Safe while an export is running: a file in use is renamed to *.old (the running process keeps it) and replaced;
 # leftover *.old files are removed on the next install once nothing uses them.
 # -From copies an existing build of both (run.ps1's Release deploy folder) instead of publishing.
 param([switch]$AddToPath, [string]$From)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$bin = Join-Path $env:LOCALAPPDATA 'MindAttic\Capture\bin'
+$pathsLib = @($root, (Split-Path -Parent $root), 'D:\Projects\MindAttic') | ForEach-Object { Join-Path $_ 'mindattic-agent-standard\shared\paths.ps1' } |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $pathsLib) { throw 'mindattic-agent-standard\shared\paths.ps1 not found beside this repo.' }
+. $pathsLib
+$bin = Join-Path (Get-MindAtticRelease) 'MindAttic.Media.Capture\Run'
 $stage = if ($From) { (Resolve-Path -LiteralPath $From).Path } else { Join-Path ([IO.Path]::GetTempPath()) ("mindattic-capture-install-" + [guid]::NewGuid().ToString('N')) }
 New-Item -ItemType Directory -Force $bin, $stage | Out-Null
 try {
@@ -20,7 +27,9 @@ try {
     Get-ChildItem $bin -Recurse -File -Filter *.old | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
     $moved = 0
     foreach ($file in Get-ChildItem $stage -Recurse -File) {
-        $target = Join-Path $bin $file.FullName.Substring($stage.Length + 1)
+        $rel = $file.FullName.Substring($stage.Length + 1)
+        if ($rel -like 'Run\*') { continue }
+        $target = Join-Path $bin $rel
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
         try {
             Copy-Item -LiteralPath $file.FullName $target -Force

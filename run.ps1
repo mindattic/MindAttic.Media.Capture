@@ -16,9 +16,10 @@
       - Plan publishes the agent and tray projects only, not single-file (the agent's Playwright driver sits beside
         it in .playwright).
       - PostBuild runs the tray with --write-settings-manifest so MindAttic Vault shows this build's settings.
-      - After the Release build it stops the tray running from %LOCALAPPDATA%\MindAttic\Capture\bin, installs that
-        build there (tools\install.ps1 -From: DesktopCapture finds capture.exe there, and the "MindAttic Media
-        Capture" desktop shortcut opens the tray from there) and restarts the tray if it was running.
+      - After the Release build it stops the tray running from the deploy's Run folder (waiting out a recording),
+        installs that build there (tools\install.ps1 -From: DesktopCapture finds capture.exe there, and the "MindAttic
+        Media Capture" desktop shortcut opens the tray from there) and restarts the tray if it was running. Run is on
+        deploy-lib's Keep list, so the swap itself never force-stops the tray mid-recording or an app's running export.
 
     Callers from before the shared menu: -Launch means -Redeploy -RunRelease, -Force means -Redeploy.
 
@@ -51,14 +52,15 @@ $Override = @{
         if ($manifest.ExitCode -ne 0) { Write-Host "  (--write-settings-manifest exited $($manifest.ExitCode); the tray writes it on its next start)" -ForegroundColor DarkYellow }
         if ($Config -ne 'Release') { return }
 
-        $bin = Join-Path $env:LOCALAPPDATA 'MindAttic\Capture\bin'
+        $bin = Join-Path $Out 'Run'
         $tray = Join-Path $bin 'capture-tray.exe'
-        $installedTray = @(Get-Process 'capture-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $tray })
+        $legacyTray = Join-Path $env:LOCALAPPDATA 'MindAttic\Capture\bin\capture-tray.exe'
+        $installedTray = @(Get-Process 'capture-tray' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $tray -or $_.Path -eq $legacyTray })
         $skipInstall = $false
         if ($installedTray.Count) {
             # Held open (FileShare::None) by the tray for as long as it's recording (Recorder.cs, M.CAPT-T53); a
             # crash releases the OS lock at once, so a stale file never wedges this check.
-            $recordingLock = Join-Path (Split-Path -Parent $bin) 'recording.lock'
+            $recordingLock = Join-Path $env:LOCALAPPDATA 'MindAttic\Capture\recording.lock'
             $deadline = (Get-Date).AddMinutes(5)
             $waiting = $false
             while (Test-Path -LiteralPath $recordingLock) {

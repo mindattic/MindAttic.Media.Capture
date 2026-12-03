@@ -13,7 +13,7 @@ internal sealed class Recorder : IAsyncDisposable
     // tries to open it exclusively before stopping the installed tray, so it never kills a live recording
     // (M.CAPT-T53). A crash releases the OS lock immediately, so a stale file never wedges the check.
     public static readonly string LockPath =
-        Path.Combine(Path.GetDirectoryName(AgentLocator.InstallDir)!, "recording.lock");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MindAttic", "Capture", "recording.lock");
 
     private readonly Func<string, CaptureOptions> _options;
     private readonly Stopwatch _clock = new();
