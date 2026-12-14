@@ -137,7 +137,7 @@ public sealed class OutputManager
         _log = log;
         _now = now ?? (() => DateTimeOffset.Now);
         var started = _now();
-        SessionId = CaptureNaming.Timestamp(started);
+        SessionId = UniqueSessionId($"{options.OutputRoot}|{options.AppName}", CaptureNaming.Timestamp(started));
         Manifest = new SessionManifest
         {
             App = options.AppName, AppVersion = options.AppVersion, Session = SessionId, Host = host,
@@ -146,6 +146,25 @@ public sealed class OutputManager
     }
 
     internal string SessionId { get; }
+
+    // The last session id given out per output root and app in this process, and how many sessions have had it (M.CAPT-T64).
+    private static readonly Dictionary<string, (string Id, int Count)> LastSession = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// <paramref name="stamp"/>, or <c>{stamp}-2</c>, <c>-3</c>… when another session with the same <paramref name="key"/> (output
+    /// root and app) in this process already started in the same second (M.CAPT-T64): the tray app's screenshot engine and a
+    /// recording engine started together otherwise shared one session folder, staging folder and manifest, and two engines could
+    /// reserve the same file name, since each one's reservations are its own. Only the latest id per key is kept.
+    /// </summary>
+    internal static string UniqueSessionId(string key, string stamp)
+    {
+        lock (LastSession)
+        {
+            var count = LastSession.TryGetValue(key, out var last) && last.Id == stamp ? last.Count + 1 : 1;
+            LastSession[key] = (stamp, count);
+            return count == 1 ? stamp : $"{stamp}-{count}";
+        }
+    }
     internal SessionManifest Manifest { get; }
     internal event Action<double>? DiskWarning;
 

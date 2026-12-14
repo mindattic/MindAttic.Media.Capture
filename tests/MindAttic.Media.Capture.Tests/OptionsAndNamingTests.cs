@@ -172,6 +172,17 @@ public class OutputManagerTests
     }
 
     [Test]
+    public void Sessions_started_in_the_same_second_get_their_own_folders()
+    {
+        // M.CAPT-T64: the tray's screenshot engine starting in the same second as a recording shared its folder and file names.
+        var first = Manager(new CaptureOptions().FileTemplate);
+        var second = Manager(new CaptureOptions().FileTemplate);
+        Assert.That(second.SessionId, Is.EqualTo(first.SessionId + "-2"));
+        Assert.That(second.SessionDir, Is.Not.EqualTo(first.SessionDir));
+        Assert.That(second.NextStem(CaptureKind.Screenshot, "x"), Is.Not.EqualTo(first.NextStem(CaptureKind.Screenshot, "x")));
+    }
+
+    [Test]
     public void Timestamp_is_utc_dotted_with_a_trailing_z() =>
         Assert.That(CaptureNaming.Timestamp(new DateTimeOffset(2026, 1, 2, 3, 4, 5, 6, TimeSpan.Zero)), Is.EqualTo("2026.01.02T03.04.05Z"));
 
