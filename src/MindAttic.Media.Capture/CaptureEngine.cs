@@ -60,6 +60,11 @@ public sealed class CaptureEngine : ICapture
     // mid-recording if its encoder dies; without this, Pause/Resume/Stop would cut the wrong tape's footage.
     private CaptureTape? _recTape;
 
+    // Replaced non-session tapes, deleted once nothing reads them (M.CAPT-T59), and how many readers each tape has: an event
+    // holds its tape from Raise until its rules have run, a clip or replay for its export (M.CAPT-T67 reads replaced tapes).
+    private readonly List<CaptureTape> _retired = [];
+    private readonly Dictionary<CaptureTape, int> _readers = new(); // CaptureTape has reference equality
+
     /// <summary>Creates an engine; call <see cref="StartAsync"/> (or use <see cref="StartNewAsync"/>).</summary>
     public CaptureEngine(ICaptureHost host, CaptureOptions options)
     {
@@ -410,6 +415,7 @@ public sealed class CaptureEngine : ICapture
             ranges = _recRanges.Select(r => (r.Start, r.End ?? now)).Where(r => r.Item2 > r.Item1).ToList();
             lease = _recLease;
             _recTag = null;
+            Read(tape); // the export below still reads it once it's no longer _recTape (M.CAPT-T59)
             _recTape = null;
             _recRanges.Clear();
             _recLease = -1;
@@ -421,6 +427,58 @@ public sealed class CaptureEngine : ICapture
         finally
         {
             Release(lease);
+            Unread(tape); // and sweeps: the recording may have been the last reader of a replaced tape
+        }
+    }
+
+    private void Read(CaptureTape? tape)
+    {
+        if (tape is null) return;
+        lock (_retired) _readers[tape] = _readers.TryGetValue(tape, out var n) ? n + 1 : 1;
+    }
+
+    private void Unread(CaptureTape? tape)
+    {
+        if (tape is null) return;
+        lock (_retired)
+        {
+            if (!_readers.TryGetValue(tape, out var n)) return;
+            if (n <= 1) _readers.Remove(tape);
+            else _readers[tape] = n - 1;
+        }
+        SweepRetired();
+    }
+
+    private void Retire(CaptureTape tape)
+    {
+        lock (_retired) _retired.Add(tape);
+        SweepRetired();
+    }
+
+    /// <summary>Deletes every replaced non-session tape that no event, clip, replay or recording still reads (M.CAPT-T59). One a
+    /// delete fails on stays in staging, where the next launch recovers it as before.</summary>
+    private void SweepRetired()
+    {
+        List<CaptureTape> free;
+        CaptureTape? recording;
+        lock (_recGate) recording = _recTape;
+        lock (_retired)
+        {
+            if (_retired.Count == 0) return;
+            free = _retired.Where(t => !ReferenceEquals(t, recording) && !_readers.ContainsKey(t)).ToList();
+            foreach (var t in free) _retired.Remove(t);
+        }
+        foreach (var t in free)
+        {
+            try
+            {
+                SessionFinalizer.DeleteTape(t.Dir);
+                _log.Debug($"Deleted replaced tape {t.Dir}.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.Warn($"Could not delete replaced tape {t.Dir}; the next launch will recover it.", ex);
+            }
         }
     }
 
@@ -435,6 +493,21 @@ public sealed class CaptureEngine : ICapture
     /// <summary>Footage from anchor - before to anchor + after (anchor = now unless an event supplied its tape time).</summary>
     private async Task<CaptureResult> WindowAsync(CaptureKind kind, TimeSpan before, TimeSpan after, string tag,
         RecordingOptions? options, string? trigger, double? anchor, CaptureData? eventData, CaptureTape? eventTape = null)
+    {
+        // Taken before the first await, so the event's own hold (released when Process returns) hands straight over.
+        Read(eventTape);
+        try
+        {
+            return await WindowCoreAsync(kind, before, after, tag, options, trigger, anchor, eventData, eventTape).ConfigureAwait(false);
+        }
+        finally
+        {
+            Unread(eventTape);
+        }
+    }
+
+    private async Task<CaptureResult> WindowCoreAsync(CaptureKind kind, TimeSpan before, TimeSpan after, string tag,
+        RecordingOptions? options, string? trigger, double? anchor, CaptureData? eventData, CaptureTape? eventTape)
     {
         var at = DateTimeOffset.Now;
         var current = await EnsureTapeAsync(_shutdown.Token).ConfigureAwait(false);
@@ -521,6 +594,7 @@ public sealed class CaptureEngine : ICapture
         if (string.IsNullOrWhiteSpace(eventName)) return;
         var now = DateTimeOffset.Now;
         var tape = _tape;
+        Read(tape); // released once its rules have run (ProcessEventsAsync)
         _events.Enqueue((new CaptureEvent(eventName.Trim(), data, now, tape?.Now) { Tape = tape }, now));
         _eventSignal.Release();
     }
@@ -549,6 +623,11 @@ public sealed class CaptureEngine : ICapture
                 catch (Exception ex)
                 {
                     _log.Error($"Trigger processing for \"{e.Name}\" failed.", ex);
+                }
+                finally
+                {
+                    // Its clip or replay, if any, took its own hold on the tape before Process returned (WindowAsync).
+                    Unread(e.Tape);
                 }
             }
         }
@@ -645,6 +724,8 @@ public sealed class CaptureEngine : ICapture
                 await dead.StopAsync().ConfigureAwait(false);
                 // Its footage is part of the session: export it now rather than leaving it in staging.
                 if (dead.State.SessionRecording) await FinalizeSessionTapeAsync(dead, dead.Now, wait: false).ConfigureAwait(false);
+                // A non-session tape has no export of its own; delete it once no recording or event export reads it.
+                else Retire(dead);
             }
             var encoder = "ffv1";
             if (_options.TapeQuality == TapeQuality.HighQuality)
@@ -931,6 +1012,7 @@ public sealed class CaptureEngine : ICapture
                 _log.Error($"The session export failed; the tape stays in {tape.Dir} for recovery.", ex);
             }
         }
+        SweepRetired();
         if (_options.SessionGif && _intervalLoop is not null) await ExportSessionGifAsync().ConfigureAwait(false);
         _tapeGate.Dispose();
     }
