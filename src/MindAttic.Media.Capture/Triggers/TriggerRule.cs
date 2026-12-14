@@ -29,7 +29,12 @@ public enum TriggerAction
 /// <param name="Data">Optional key/values; rule <c>where</c> filters test these.</param>
 /// <param name="Timestamp">Wall-clock time of the raise.</param>
 /// <param name="TapeSeconds">Position on the tape when raised (replays anchor here), or null when no tape ran.</param>
-public sealed record CaptureEvent(string Name, CaptureData? Data, DateTimeOffset Timestamp, double? TapeSeconds);
+public sealed record CaptureEvent(string Name, CaptureData? Data, DateTimeOffset Timestamp, double? TapeSeconds)
+{
+    /// <summary>The tape <see cref="TapeSeconds"/> is a position on (M.CAPT-T67): a clip or replay the event fires reads this
+    /// tape even when it has been replaced since, not the replacement's footage at the same offset.</summary>
+    internal Tape.CaptureTape? Tape { get; init; }
+}
 
 /// <summary>A rule as written in capture.json.</summary>
 public sealed class TriggerRuleConfig

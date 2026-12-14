@@ -434,29 +434,35 @@ public sealed class CaptureEngine : ICapture
 
     /// <summary>Footage from anchor - before to anchor + after (anchor = now unless an event supplied its tape time).</summary>
     private async Task<CaptureResult> WindowAsync(CaptureKind kind, TimeSpan before, TimeSpan after, string tag,
-        RecordingOptions? options, string? trigger, double? anchor, CaptureData? eventData)
+        RecordingOptions? options, string? trigger, double? anchor, CaptureData? eventData, CaptureTape? eventTape = null)
     {
         var at = DateTimeOffset.Now;
-        var tape = await EnsureTapeAsync(_shutdown.Token).ConfigureAwait(false);
+        var current = await EnsureTapeAsync(_shutdown.Token).ConfigureAwait(false);
+        // An event's tape time is a position on the tape that was running when it was raised. If that tape has been replaced
+        // since (its encoder died), read it rather than the replacement's footage at the same offset (M.CAPT-T67); it has
+        // stopped, so it ends at its own clock. A dead session tape is also being finalized, which deletes it once exported:
+        // losing that race fails this export plainly instead of saving the wrong footage.
+        var replaced = eventTape is not null && !ReferenceEquals(eventTape, current);
+        var tape = replaced ? eventTape : current;
         if (tape is null) return Complete(CaptureResult.Fail(kind, tag, "The capture tape is not running.", at), count: false);
-        // An event's tape time is on the tape that was running when it was raised; if that tape was replaced since, its time
-        // can lie beyond this one's clock, and waiting for it would stall the export. Never anchor in this tape's future.
+        // Never anchor in the tape's future (M.CAPT-T66): waiting for footage it will never have would stall the export.
         var t = anchor is { } a ? Math.Min(a, tape.Now) : tape.Now;
         var start = Math.Max(0, t - before.TotalSeconds);
-        var end = t + after.TotalSeconds;
+        var end = replaced ? Math.Min(t + after.TotalSeconds, tape!.Now) : t + after.TotalSeconds;
         // Footage before this floor is already swept by retention (or never kept, without ReplayArmed/a covering
         // rule); comparing against the tape's total runtime alone misses that and silently exports less than asked.
-        if (kind == CaptureKind.Replay && before > TimeSpan.Zero && start < KeepFrom())
+        // Retention and leases are the current tape's; a replaced tape has stopped and nothing sweeps it.
+        if (!replaced && kind == CaptureKind.Replay && before > TimeSpan.Zero && start < KeepFrom())
             WarnOnce($"SaveReplay asked for footage starting at {start:0.0}s, but only footage from about {KeepFrom():0.0}s onward is retained; " +
                      "arm ReplayArmed (or add a trigger rule covering this much) to keep more.");
-        var lease = Lease(start);
+        var lease = replaced ? -1 : Lease(start);
         try
         {
-            return await ExportRangesAsync(tape, kind, tag, [(start, end)], options, trigger, eventData, at).ConfigureAwait(false);
+            return await ExportRangesAsync(tape!, kind, tag, [(start, end)], options, trigger, eventData, at).ConfigureAwait(false);
         }
         finally
         {
-            Release(lease);
+            if (lease >= 0) Release(lease);
         }
     }
 
@@ -514,7 +520,8 @@ public sealed class CaptureEngine : ICapture
         if (!Enabled) { WarnOnce("Capture is disabled; Raise ignored."); return; }
         if (string.IsNullOrWhiteSpace(eventName)) return;
         var now = DateTimeOffset.Now;
-        _events.Enqueue((new CaptureEvent(eventName.Trim(), data, now, _tape?.Now), now));
+        var tape = _tape;
+        _events.Enqueue((new CaptureEvent(eventName.Trim(), data, now, tape?.Now) { Tape = tape }, now));
         _eventSignal.Release();
     }
 
@@ -563,10 +570,10 @@ public sealed class CaptureEngine : ICapture
                 Track(Task.Run(() => ScreenshotCoreAsync(tag, new ScreenshotOptions { Format = rule.Format ?? ImageFormat.Png }, e.Name, e.Data)));
                 break;
             case TriggerAction.Replay:
-                Track(WindowAsync(CaptureKind.Replay, rule.Before, rule.After, tag, recOptions, e.Name, e.TapeSeconds, e.Data));
+                Track(WindowAsync(CaptureKind.Replay, rule.Before, rule.After, tag, recOptions, e.Name, e.TapeSeconds, e.Data, e.Tape));
                 break;
             case TriggerAction.Clip:
-                Track(WindowAsync(CaptureKind.Clip, TimeSpan.Zero, rule.Duration, tag, recOptions, e.Name, e.TapeSeconds, e.Data));
+                Track(WindowAsync(CaptureKind.Clip, TimeSpan.Zero, rule.Duration, tag, recOptions, e.Name, e.TapeSeconds, e.Data, e.Tape));
                 break;
             case TriggerAction.Marker:
                 Marker(tag, e.Data);
