@@ -14,3 +14,5 @@ artifacts/
 # per-run test output (MAT-T541)
 main-tests-results/
 main-bisect-results/
+# Unity 7 writes an MSBuild project next to every asmdef, in file: packages too
+*.gen.csproj
