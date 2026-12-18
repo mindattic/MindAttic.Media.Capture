@@ -6,10 +6,11 @@ using MindAttic.Media.Capture.Windows;
 namespace MindAttic.Media.Capture.Tray;
 
 /// <summary>
-/// Watches for starts of the registered apps set to record. While at least one is, it polls every 1.5 s for new
-/// processes with that exe's name (no admin, no hooks), matches the full exe path, then waits for the process's
-/// window (at least 100x100, seen on two polls so it has its real size) and raises <see cref="WindowReady"/>.
-/// A process already running when its app starts being watched is not a start.
+/// Watches for program starts: the registered apps set to record, and (M.CAPT-T362) every MindAttic app the
+/// <c>autoRecord</c> test accepts. While either is on it polls every 1.5 s for new processes (no admin, no hooks),
+/// reads each new one's full exe path once, then waits for the process's window (at least 100x100, the same window
+/// seen on two polls so it has its real size) and raises <see cref="WindowReady"/>. Processes already running when
+/// watching starts are not starts.
 /// </summary>
 internal sealed class AppWatcher : IDisposable
 {
@@ -17,10 +18,12 @@ internal sealed class AppWatcher : IDisposable
 
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1500 };
     private readonly Func<IReadOnlyList<WatchedApp>> _apps;
-    // Exe paths whose already-running processes have been noted, so only later ones count as starts.
-    private readonly HashSet<string> _baselined = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Func<string, bool> _autoRecord;
+    private readonly Func<bool> _autoRecordOn;
+    // Every process id seen since watching started; only ids that appear later are starts.
     private readonly HashSet<int> _seen = [];
     private readonly Dictionary<int, Pending> _pending = [];
+    private bool _primed;
 
     private sealed class Pending(string path)
     {
@@ -32,41 +35,52 @@ internal sealed class AppWatcher : IDisposable
     /// <summary>A watched app started and its window is up: exe path, process id, window.</summary>
     public event Action<string, int, WindowInfo>? WindowReady;
 
-    public AppWatcher(Func<IReadOnlyList<WatchedApp>> apps)
+    /// <param name="apps">The registered apps; one that is <see cref="WatchedApp.Watching"/> is recorded on start.</param>
+    /// <param name="autoRecordOn">Whether MindAttic apps are recorded on start at all.</param>
+    /// <param name="autoRecord">Whether an exe path is a MindAttic app to record.</param>
+    public AppWatcher(Func<IReadOnlyList<WatchedApp>> apps, Func<bool> autoRecordOn, Func<string, bool> autoRecord)
     {
         _apps = apps;
+        _autoRecordOn = autoRecordOn;
+        _autoRecord = autoRecord;
         _timer.Tick += (_, _) => Poll();
         Refresh();
     }
 
-    /// <summary>Call after the app list changes: notes what is already running at once, and polls only while needed.</summary>
+    private bool Needed => _autoRecordOn() || _apps().Any(a => a.Watching && a.Path.Length > 0);
+
+    /// <summary>Call after the settings change: notes what is already running at once, and polls only while needed.</summary>
     public void Refresh()
     {
+        if (!Needed)
+        {
+            _timer.Stop();
+            _primed = false;
+            _seen.Clear();
+            _pending.Clear();
+            return;
+        }
         Poll();
-        if (_baselined.Count > 0) _timer.Start();
-        else _timer.Stop();
+        _timer.Start();
     }
 
     private void Poll()
     {
         var watched = _apps().Where(a => a.Watching && a.Path.Length > 0).Select(a => a.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var auto = _autoRecordOn();
         var alive = new HashSet<int>();
-        foreach (var name in watched.Select(Path.GetFileNameWithoutExtension).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var p in Process.GetProcesses())
         {
-            foreach (var p in Process.GetProcessesByName(name))
+            using (p)
             {
-                using (p)
-                {
-                    alive.Add(p.Id);
-                    if (!_seen.Add(p.Id)) continue;
-                    if (ExePath(p.Id) is { } path && watched.Contains(path) && _baselined.Contains(path))
-                        _pending[p.Id] = new Pending(path);
-                }
+                alive.Add(p.Id);
+                if (!_seen.Add(p.Id) || !_primed) continue;
+                if (ExePath(p.Id) is { } path && (watched.Contains(path) || (auto && _autoRecord(path))))
+                    _pending[p.Id] = new Pending(path);
             }
         }
+        _primed = true;
         _seen.IntersectWith(alive);
-        _baselined.Clear();
-        _baselined.UnionWith(watched);
         foreach (var pid in _pending.Keys.Where(pid => !alive.Contains(pid) || _pending[pid].Since.Elapsed > WindowTimeout).ToList())
             _pending.Remove(pid);
         if (_pending.Count == 0) return;

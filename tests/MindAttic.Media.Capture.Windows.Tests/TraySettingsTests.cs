@@ -135,6 +135,52 @@ public class TraySettingsTests
     }
 
     [Test]
+    public void Setting_RecordMindAtticApps_DefaultsOnAndRoundTrips()
+    {
+        Assert.That(new TraySettings().RecordMindAtticApps, Is.True, "every MindAttic app records on start by default");
+        Assert.That(RoundTrip(Store(), x => x.RecordMindAtticApps = false).RecordMindAtticApps, Is.False);
+    }
+
+    [Test]
+    public void Setting_AskBeforeRecording_DefaultsOnAndRoundTrips()
+    {
+        Assert.That(new TraySettings().AskBeforeRecording, Is.True);
+        Assert.That(RoundTrip(Store(), x => x.AskBeforeRecording = false).AskBeforeRecording, Is.False);
+    }
+
+    [Test]
+    public void Setting_PromptSeconds_DefaultsToFiveAndRoundTrips()
+    {
+        Assert.That(new TraySettings().PromptSeconds, Is.EqualTo(5));
+        Assert.That(RoundTrip(Store(), x => x.PromptSeconds = 12).PromptSeconds, Is.EqualTo(12));
+    }
+
+    [Test]
+    public void Setting_MindAtticFolders_RoundTripAndReplaceTheSetupFolders()
+    {
+        var s = RoundTrip(Store(), x => x.MindAtticFolders = @"E:\Games; F:\Builds\");
+        var apps = MindAtticApps.From(s);
+        Assert.That(apps.Roots, Is.EqualTo(new[] { @"E:\Games\", @"F:\Builds\" }));
+        Assert.That(apps.Matches(@"F:\Builds\Hare\Hare.exe"), Is.True);
+        Assert.That(apps.Matches(@"C:\Program Files\Other\Other.exe"), Is.False);
+    }
+
+    [Test]
+    public void Setting_ExcludedApps_DefaultToTheAlwaysOnToolsAndMatchExeOrFolderNames()
+    {
+        var apps = new MindAtticApps([@"R:\Apps", @"D:\Projects\MindAttic"], new TraySettings().ExcludedApps);
+        Assert.That(apps.Matches(@"R:\Apps\SpaceGod.Game\SpaceGod\Binaries\Win64\SpaceGod-Win64-Shipping.exe"), Is.True, "a deployed Unreal game");
+        Assert.That(apps.Matches(@"R:\Apps\Unity.Rea.Hare\Hare.exe"), Is.True, "a deployed Unity game");
+        Assert.That(apps.Matches(@"D:\Projects\MindAttic\Gadfly\src\Gadfly\bin\Debug\net10.0\Gadfly.exe"), Is.True, "a Debug build in the workspace");
+        Assert.That(apps.Matches(@"R:\Apps\MindAttic.Orchestrator\MindAttic.Orchestrator.Desktop.exe"), Is.False, "the always-on tools are excluded");
+        Assert.That(apps.Matches(@"D:\Projects\MindAttic\MindAttic.Vault\src\x\bin\Debug\Vault.Desktop.exe"), Is.False, "by repo folder too");
+        Assert.That(apps.Matches(@"R:\Apps\Unity.Rea.Hare\UnityCrashHandler64.exe"), Is.False, "by exe name");
+        var s = RoundTrip(Store(), x => x.ExcludedApps = "Unity.Rea.*");
+        Assert.That(MindAtticApps.From(s) is var own && own.Roots.Count > 0, Is.True);
+        Assert.That(new MindAtticApps([@"R:\Apps"], s.ExcludedApps).Matches(@"R:\Apps\Unity.Rea.Hare\Hare.exe"), Is.False, "'*' wildcards");
+    }
+
+    [Test]
     public void EverySettingHasItsOwnTest()
     {
         var tested = GetType().GetMethods().Select(m => m.Name).Where(n => n.StartsWith("Setting_")).ToList();

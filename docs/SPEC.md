@@ -239,6 +239,13 @@ One-line wiring for WPF, WebView2, Windows apps, Unity and Unreal.
   first window, with an MP4 on stop, so that games are recorded without passing `-capture`.
   Acceptance: Given an app armed for Next Start, when it starts, then it is recorded and the arm clears.
   Evidence: 461b6c1 (M.CAPT-T245).
+- **S5.1.4 Every MindAttic app recorded, keep or dispose** — M.CAPT-T361 — built
+  As the owner, I want every MindAttic app (Unity or Unreal game, or program) recorded from its first window with no
+  arming, a 5-second "Do you want to start recording?" prompt that defaults to Yes, and Stop / Dispose in the tray
+  menu, so that I always get footage and can still throw away a session I don't want.
+  Acceptance: Given a game started from R:\Apps, when its window appears, then it is recording and the prompt counts
+  down; No (or Dispose) deletes everything it wrote; Stop writes the `.mkv` then the `.mp4`.
+  Evidence: M.CAPT-T362.
 
 #### F5.2 Settings and install — M.CAPT-T302 — built
 - **S5.2.1 Settings in Vault** — M.CAPT-T303 — built

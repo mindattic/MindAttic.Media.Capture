@@ -431,6 +431,31 @@ public sealed class CaptureEngine : ICapture
         }
     }
 
+    /// <summary>
+    /// Ends the active recording without exporting anything: its footage is dropped with the tape when the engine is
+    /// disposed (M.CAPT-T362, the tray's Dispose and a "No" on its keep-recording prompt). False when nothing was recording.
+    /// </summary>
+    public async Task<bool> DiscardRecordingAsync()
+    {
+        Task? starting;
+        lock (_recGate) starting = _recStart;
+        if (starting is not null) await starting.ConfigureAwait(false);
+        int lease;
+        lock (_recGate)
+        {
+            if (_recTag is null) return false;
+            lease = _recLease;
+            _recTag = null;
+            _recTape = null;
+            _recRanges.Clear();
+            _recLease = -1;
+        }
+        Release(lease);
+        SweepRetired();
+        _log.Info("Recording discarded; nothing was exported.");
+        return true;
+    }
+
     private void Read(CaptureTape? tape)
     {
         if (tape is null) return;

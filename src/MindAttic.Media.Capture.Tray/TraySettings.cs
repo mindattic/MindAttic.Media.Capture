@@ -145,6 +145,31 @@ internal sealed class TraySettings
     [SettingCollection(ItemName = "app", ItemLabel = nameof(WatchedApp.Path))]
     public List<WatchedApp> Apps { get; set; } = [];
 
+    /// <summary>Records every MindAttic app (Unity or Unreal game, or program) when it starts (M.CAPT-T362).</summary>
+    [Setting("Record every MindAttic app", Group = "MindAttic apps", Order = 1,
+        Help = "Records any program started from the Release folder (R:\\Apps) or the workspace when its window appears: lossless, "
+            + "then an MP4 when it stops. Only one recording runs at a time.")]
+    public bool RecordMindAtticApps { get; set; } = true;
+
+    [Setting("Ask before keeping a recording", Group = "MindAttic apps", Order = 2,
+        Help = "Shows 'Do you want to start recording?' as an app's recording starts. It is already recording: Yes or the "
+            + "countdown keeps it, No discards it. Also applies to Record on Next Start apps.")]
+    public bool AskBeforeRecording { get; set; } = true;
+
+    [Setting("Prompt countdown (seconds)", Group = "MindAttic apps", Order = 3, Help = "How long the prompt waits before answering Yes.")]
+    [SettingRange(1, 120)]
+    public int PromptSeconds { get; set; } = 5;
+
+    [Setting("MindAttic folders", Group = "MindAttic apps", Order = 4,
+        Help = "Folders whose programs count as MindAttic apps, separated by ';'. Empty uses the Release folder and the workspace "
+            + "chosen at setup (setup.json).")]
+    public string? MindAtticFolders { get; set; }
+
+    [Setting("Never record", Group = "MindAttic apps", Order = 5,
+        Help = "Exe names or folder names (e.g. a repo folder) never recorded on start, separated by ';'; '*' matches anything. "
+            + "Defaults to the always-on MindAttic tools.")]
+    public string? ExcludedApps { get; set; } = MindAtticApps.DefaultExclusions;
+
     /// <summary>The registered app for <paramref name="exePath"/>, added when it isn't one yet.</summary>
     public WatchedApp App(string exePath)
     {

@@ -100,6 +100,54 @@ internal sealed class Recorder : IAsyncDisposable
         return result.Skipped && _valveExport is { } exported ? exported : result;
     }
 
+    /// <summary>
+    /// Ends the recording and keeps nothing (M.CAPT-T362): the engine drops the footage instead of exporting it, and the
+    /// recording's session folder (its .log and manifest, or a file the shut-off valve already exported) is deleted.
+    /// </summary>
+    public async Task<bool> DiscardAsync()
+    {
+        if (State != RecorderState.Recording || _engine is null) return false;
+        SetState(RecorderState.Stopping);
+        _clock.Stop();
+        var folder = _recordingFolder;
+        try
+        {
+            await _engine.DiscardRecordingAsync();
+        }
+        finally
+        {
+            await _engine.DisposeAsync();
+            _engine = null;
+            _recordingLock?.Dispose();
+            _recordingLock = null;
+            try { File.Delete(LockPath); } catch { /* best-effort; the released lock is what matters */ }
+            _valveExport = null;
+            _recordingFolder = null;
+            LastSessionFolder = null;
+            SetState(RecorderState.Idle);
+        }
+        await DeleteFolderAsync(folder);
+        return true;
+    }
+
+    // ffmpeg can hold a file for a moment after it exits, so a locked delete is retried for a few seconds.
+    private static async Task DeleteFolderAsync(string? folder)
+    {
+        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(500);
+            }
+        }
+    }
+
     /// <summary>A one-off still of <paramref name="target"/>.</summary>
     public async Task<CaptureResult> ScreenshotAsync(CaptureTarget target, string appName, string label, ScreenshotOptions options)
     {

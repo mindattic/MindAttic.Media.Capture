@@ -31,10 +31,28 @@ internal sealed class TrayApp : ApplicationContext
     private RecordingBorder? _border;
     private string? _lastCapture;
     private string? _balloonOpens;
+    // Which programs count as MindAttic apps recorded on start; rebuilt when the settings change (M.CAPT-T362).
+    private MindAtticApps _mindAttic;
+    // The app recording that started on its own: its keep-or-discard prompt and the window being followed.
+    private AutoSession? _auto;
+    private bool _following;
+
+    private sealed class AutoSession(string app, string name, int pid, nint hwnd)
+    {
+        public string App { get; } = app;
+        public string Name { get; } = name;
+        public int Pid { get; } = pid;
+        public nint Hwnd { get; set; } = hwnd;
+        /// <summary>The owner answered No: nothing of this app's run is kept.</summary>
+        public bool Declined { get; set; }
+        /// <summary>Closes the prompt when the recording ends before it is answered.</summary>
+        public CancellationTokenSource? Prompt { get; set; }
+    }
 
     public TrayApp()
     {
         _settings = TraySettings.Load(PrimaryMonitor(), _store);
+        _mindAttic = MindAtticApps.From(_settings);
         _armed = ScreenTarget(Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.Index ?? 0);
         _recorder = new Recorder(CreateOptions);
         _recorder.StateChanged += UpdateIcon;
@@ -50,11 +68,15 @@ internal sealed class TrayApp : ApplicationContext
         _icon.BalloonTipClicked += OnBalloonClicked;
         _tick.Tick += (_, _) =>
         {
-            if (_recordingApp is { HasExited: true } && _recorder.State == RecorderState.Recording) _ = StopAsync();
+            if (_recorder.State == RecorderState.Recording)
+            {
+                if (_recordingApp is { HasExited: true }) _ = StopAsync();
+                else if (_auto is { } auto && !_following && !IsWindow(auto.Hwnd)) _ = FollowWindowAsync(auto);
+            }
             UpdateIcon();
         };
         _hotkeys.Pressed += OnHotkey;
-        _watcher = new AppWatcher(() => _settings.Apps);
+        _watcher = new AppWatcher(() => _settings.Apps, () => _settings.RecordMindAtticApps, path => _mindAttic.Matches(path));
         _watcher.WindowReady += (path, pid, window) => _ = OnAppStartedAsync(path, pid, window);
         RegisterHotkeys();
         if (_settings.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Set(_settings.StartWithWindows);
@@ -196,6 +218,12 @@ internal sealed class TrayApp : ApplicationContext
         _settings.DefaultImage = next.DefaultImage;
         _settings.Regions = next.Regions;
         _settings.Apps = next.Apps;
+        _settings.RecordMindAtticApps = next.RecordMindAtticApps;
+        _settings.AskBeforeRecording = next.AskBeforeRecording;
+        _settings.PromptSeconds = next.PromptSeconds;
+        _settings.MindAtticFolders = next.MindAtticFolders;
+        _settings.ExcludedApps = next.ExcludedApps;
+        _mindAttic = MindAtticApps.From(_settings);
         _watcher.Refresh();
         if (next.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Set(next.StartWithWindows);
         _settings.StartWithWindows = next.StartWithWindows;
@@ -275,7 +303,13 @@ internal sealed class TrayApp : ApplicationContext
         _menu.Items.Add(new ToolStripMenuItem(recording ? StopText() : $"Record {Ellipsize(_armed.Label)}", null, (_, _) => OnHotkey(TrayHotkey.Record))
         {
             ShortcutKeyDisplayString = _settings.RecordHotkey, Enabled = idle || recording, Font = new Font(_menu.Font, FontStyle.Bold),
+            ToolTipText = recording ? "Stops and saves it: the lossless master, then an MP4 made from it." : null,
         });
+        if (recording)
+            _menu.Items.Add(new ToolStripMenuItem("Dispose Recording", null, (_, _) => _ = DisposeRecordingAsync())
+            {
+                ToolTipText = "Stops and throws the recording away; nothing is saved.",
+            });
         _menu.Items.Add(new ToolStripMenuItem($"Screenshot {Ellipsize(_armed.Label)}", null, (_, _) => OnHotkey(TrayHotkey.Screenshot))
         {
             ShortcutKeyDisplayString = _settings.ScreenshotHotkey,
@@ -368,6 +402,16 @@ internal sealed class TrayApp : ApplicationContext
     private ToolStripMenuItem AppsMenu(IReadOnlyList<WindowInfo> windows)
     {
         var menu = new ToolStripMenuItem("Record on Next Start");
+        menu.DropDownItems.Add(new ToolStripMenuItem("Every MindAttic App", null, (_, _) =>
+        {
+            _settings.RecordMindAtticApps = !_settings.RecordMindAtticApps;
+            SaveApps();
+        })
+        {
+            Checked = _settings.RecordMindAtticApps,
+            ToolTipText = "Records any program started from " + string.Join(" or ", _mindAttic.Roots.Select(r => r.TrimEnd('\\'))) + " (Settings lists the ones never recorded).",
+        });
+        menu.DropDownItems.Add(new ToolStripSeparator());
         foreach (var app in _settings.Apps)
         {
             var item = new ToolStripMenuItem(app.Name.Replace("&", "&&")) { Checked = app.Watching, ToolTipText = app.Path };
@@ -414,19 +458,23 @@ internal sealed class TrayApp : ApplicationContext
     }
 
     /// <summary>
-    /// A registered app started and showed its window: records that window lossless at its own size (the MP4 is
-    /// exported from it at the same size on stop). A one-shot arm is used up once the recording has started.
+    /// A registered app, or any MindAttic app (M.CAPT-T362), started and showed its window: records that window
+    /// lossless at its own size (the MP4 is exported from it at the same size on stop), then asks whether to keep it.
+    /// A one-shot arm is used up once the recording has started.
     /// </summary>
     private async Task OnAppStartedAsync(string path, int pid, WindowInfo window)
     {
-        if (_settings.Apps.FirstOrDefault(a => a.Is(path)) is not { Watching: true } app) return;
+        var app = _settings.Apps.FirstOrDefault(a => a.Is(path)) is { Watching: true } registered ? registered : null;
+        if (app is null && !(_settings.RecordMindAtticApps && _mindAttic.Matches(path))) return;
+        var name = window.ProcessName.Length > 0 ? window.ProcessName : Path.GetFileNameWithoutExtension(path);
+        var display = app?.Name ?? (window.Title.Length > 0 && window.Title != name ? $"{name} ({window.Title})" : name);
         if (_recorder.State != RecorderState.Idle)
         {
-            Notify($"{app.Name} started", "Not recorded: another recording is running. It stays set to record its next start.", ToolTipIcon.Warning, 6000, null);
+            Notify($"{display} started", "Not recorded: another recording is running."
+                + (app is not null ? " It stays set to record its next start." : ""), ToolTipIcon.Warning, 6000, null);
             return;
         }
-        var name = window.ProcessName.Length > 0 ? window.ProcessName : Path.GetFileNameWithoutExtension(path);
-        await RecordAsync(new ArmedTarget(CaptureTarget.Window(window.Hwnd), name, window.Title.Length > 0 ? window.Title : name, FocusedVideo, _settings.DefaultImage), arm: false);
+        await RecordAsync(WindowTarget(name, window), arm: false);
         if (_recorder.State != RecorderState.Recording) return;
         try
         {
@@ -436,13 +484,87 @@ internal sealed class TrayApp : ApplicationContext
         {
             _recordingApp = null;
         }
-        if (app.Armed)
+        if (app is { Armed: true })
         {
             app.Armed = false;
             SaveApps();
         }
-        Notify($"Recording {app.Name}", "Click the tray icon to stop and save; it also stops when the app exits.", ToolTipIcon.Info, 4000, null);
+        var session = _auto = new AutoSession(name, display, pid, window.Hwnd);
+        if (_settings.AskBeforeRecording) await AskToKeepAsync(session, window.Bounds);
+        else Notify($"Recording {display}", KeepHint, ToolTipIcon.Info, 4000, null);
     }
+
+    private const string KeepHint = "Right-click the tray icon: Stop saves it (lossless, then MP4), Dispose throws it away. It also stops when the app exits.";
+
+    private ArmedTarget WindowTarget(string app, WindowInfo window) =>
+        new(CaptureTarget.Window(window.Hwnd), app, window.Title.Length > 0 ? window.Title : app, FocusedVideo, _settings.DefaultImage);
+
+    /// <summary>
+    /// "Do you want to start recording?" while the recording already runs: Yes or the countdown keeps it, No disposes
+    /// of it. The prompt closes by itself (counting as Yes) when the recording ends first.
+    /// </summary>
+    private async Task AskToKeepAsync(AutoSession session, PixelRect near)
+    {
+        using var closed = new CancellationTokenSource();
+        session.Prompt = closed;
+        bool keep;
+        try
+        {
+            keep = await RecordingPrompt.AskAsync(session.Name, _settings.PromptSeconds, near, closed.Token);
+        }
+        finally
+        {
+            session.Prompt = null;
+        }
+        if (!ReferenceEquals(_auto, session)) return;
+        if (keep)
+        {
+            Notify($"Recording {session.Name}", KeepHint, ToolTipIcon.Info, 4000, null);
+            return;
+        }
+        session.Declined = true;
+        await DisposeRecordingAsync();
+    }
+
+    /// <summary>
+    /// The recorded window closed but its app still runs (an Unreal splash before the game window, a launcher window
+    /// before the main one): records the app's new window instead. A take under a minute is dropped as the splash;
+    /// a longer one is saved before the new window's recording starts.
+    /// </summary>
+    private async Task FollowWindowAsync(AutoSession session)
+    {
+        var next = Desktop.GetWindows().Where(w => w.ProcessId == session.Pid && w.Hwnd != session.Hwnd && w.Bounds.Width >= 100 && w.Bounds.Height >= 100)
+            .OrderByDescending(w => w.Bounds.Area).FirstOrDefault();
+        if (next is null) return; // checked again next second; the app's exit stops the recording
+        _following = true;
+        try
+        {
+            if (_recorder.Elapsed < TimeSpan.FromMinutes(1)) await _recorder.DiscardAsync();
+            else if (await _recorder.StopAsync() is { } saved) Report(saved);
+            if (!ReferenceEquals(_auto, session) || session.Declined) return;
+            session.Hwnd = next.Hwnd;
+            await RecordAsync(WindowTarget(session.App, next), arm: false);
+            if (_recorder.State != RecorderState.Recording) EndAutoSession();
+            else if (session.Declined) await DisposeRecordingAsync();
+        }
+        finally
+        {
+            _following = false;
+        }
+    }
+
+    /// <summary>The app recording is over: closes its prompt if still open and stops watching its exit.</summary>
+    private void EndAutoSession()
+    {
+        var session = _auto;
+        _auto = null;
+        try { session?.Prompt?.Cancel(); } catch (ObjectDisposedException) { /* prompt already answered */ }
+        _recordingApp?.Dispose();
+        _recordingApp = null;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindow(nint hwnd);
 
     private ArmedTarget Remember(SavedRegion region)
     {
@@ -530,12 +652,21 @@ internal sealed class TrayApp : ApplicationContext
 
     private async Task StopAsync()
     {
-        _recordingApp?.Dispose();
-        _recordingApp = null;
+        EndAutoSession();
         _border?.Close();
         _border = null;
         var result = await _recorder.StopAsync();
         if (result is not null) Report(result);
+    }
+
+    /// <summary>Stops the recording and saves nothing (the tray's Dispose, or No on the prompt).</summary>
+    private async Task DisposeRecordingAsync()
+    {
+        EndAutoSession();
+        _border?.Close();
+        _border = null;
+        var label = _recorder.Label;
+        if (await _recorder.DiscardAsync()) Notify("Recording disposed", $"{label}: nothing was saved.", ToolTipIcon.Info, 4000, null);
     }
 
     private async Task ScreenshotAsync(ArmedTarget target)
@@ -607,6 +738,7 @@ internal sealed class TrayApp : ApplicationContext
                 _icon.Icon = TrayIcons.Idle;
                 var watching = _settings.Apps.Count(a => a.Watching);
                 _icon.Text = Truncate($"MindAttic Capture - {_settings.RecordHotkey} records {_armed.Label}"
+                    + (_settings.RecordMindAtticApps ? "; MindAttic apps record on start" : "")
                     + (watching > 0 ? $"; {watching} app(s) record on start" : ""));
                 _tick.Stop();
                 break;
