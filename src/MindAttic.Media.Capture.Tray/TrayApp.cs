@@ -480,6 +480,8 @@ internal sealed class TrayApp : ApplicationContext
     {
         var app = _settings.Apps.FirstOrDefault(a => a.Is(path)) is { Watching: true } registered ? registered : null;
         if (app is null && !(_settings.RecordMindAtticApps && _mindAttic.Matches(path))) return;
+        // A TourGroup (agp tourgroup play) records the apps it starts itself, one capture per entry (M.CAPT-T365).
+        if (TourGroupRecording()) return;
         var name = ProgramName(path, window);
         var display = app?.Name ?? Display(name, window);
         if (_recorder.State != RecorderState.Idle)
@@ -496,6 +498,16 @@ internal sealed class TrayApp : ApplicationContext
         }
         if (_settings.AskBeforeRecording) await AskToKeepAsync(session, window.Bounds);
         else Notify($"Recording {display}", KeepHint, ToolTipIcon.Info, 4000, null);
+    }
+
+    /// <summary>The mutex Auto.GamePlay's TourGroup holds while it records its entries.</summary>
+    internal const string TourGroupMutex = @"Local\MindAttic.TourGroup.Recording";
+
+    internal static bool TourGroupRecording()
+    {
+        if (!Mutex.TryOpenExisting(TourGroupMutex, out var mutex)) return false;
+        mutex.Dispose();
+        return true;
     }
 
     /// <summary>
