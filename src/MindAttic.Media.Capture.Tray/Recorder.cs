@@ -38,13 +38,16 @@ internal sealed class Recorder : IAsyncDisposable
     public event Action<string>? LimitReached;
 
     /// <summary>Starts recording <paramref name="target"/>; throws <see cref="CaptureException"/> when capture can't start.</summary>
-    public async Task StartAsync(CaptureTarget target, string appName, string label, RecordingOptions recording)
+    /// <param name="audio">Audio recorded with it (lossless FLAC in the master); null keeps capture.json's choice.</param>
+    public async Task StartAsync(CaptureTarget target, string appName, string label, RecordingOptions recording, AudioMode? audio = null)
     {
         if (State != RecorderState.Idle) return;
         SetState(RecorderState.Starting);
         try
         {
-            _engine = await CaptureEngine.StartNewAsync(new DesktopCaptureHost(target), _options(appName));
+            var options = _options(appName);
+            if (audio is { } mode) options.Audio = mode;
+            _engine = await CaptureEngine.StartNewAsync(new DesktopCaptureHost(target), options);
             LastSessionFolder = _recordingFolder = _engine.SessionFolder;
             _valveExport = null;
             _engine.Captured += r =>

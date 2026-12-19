@@ -5,7 +5,7 @@ using MindAttic.Media.Capture.Windows;
 namespace MindAttic.Media.Capture.Tray;
 
 /// <summary>What the hotkeys capture: the last screen, app or area recorded, shot or armed from the selector.</summary>
-internal sealed record ArmedTarget(CaptureTarget Target, string App, string Label, VideoFormat Video, ImageFormat Image)
+internal sealed record ArmedTarget(CaptureTarget Target, string App, string Label, VideoFormat Video, ImageFormat Image, AudioMode? Audio = null)
 {
     public PixelRect? Area => Target is RegionTarget r ? r.Rect : null;
 }
@@ -33,20 +33,31 @@ internal sealed class TrayApp : ApplicationContext
     private string? _balloonOpens;
     // Which programs count as MindAttic apps recorded on start; rebuilt when the settings change (M.CAPT-T362).
     private MindAtticApps _mindAttic;
-    // The app recording that started on its own: its keep-or-discard prompt and the window being followed.
-    private AutoSession? _auto;
+    // The program being recorded and followed (Record From, a MindAttic app, a Record on Next Start app): its window
+    // is found again when it closes or changes size, and an automatic start's keep-or-discard prompt (M.CAPT-T362/T363).
+    private ProgramSession? _session;
     private bool _following;
 
-    private sealed class AutoSession(string app, string name, int pid, nint hwnd)
+    private sealed class ProgramSession(string app, string name, int pid, WindowInfo window, bool automatic)
     {
         public string App { get; } = app;
         public string Name { get; } = name;
         public int Pid { get; } = pid;
-        public nint Hwnd { get; set; } = hwnd;
-        /// <summary>The owner answered No: nothing of this app's run is kept.</summary>
+        /// <summary>Started on its own (not picked from the menu): it asks before keeping, and a short first take is a splash.</summary>
+        public bool Automatic { get; } = automatic;
+        public nint Hwnd { get; set; } = window.Hwnd;
+        public (int W, int H) Size { get; set; } = SizeOf(window);
+        /// <summary>A new size seen on the last check; it must hold for one more check before the recording moves to it.</summary>
+        public (int W, int H)? NewSize { get; set; }
+        public int Part { get; set; } = 1;
+        /// <summary>Each saved part's MP4 and frame size, joined into one MP4 when the recording ends.</summary>
+        public List<(string Mp4, (int W, int H) Size)> Parts { get; } = [];
+        /// <summary>The owner answered No: nothing of this run is kept.</summary>
         public bool Declined { get; set; }
         /// <summary>Closes the prompt when the recording ends before it is answered.</summary>
         public CancellationTokenSource? Prompt { get; set; }
+
+        public static (int W, int H) SizeOf(WindowInfo w) => (w.Bounds.Width & ~1, w.Bounds.Height & ~1);
     }
 
     public TrayApp()
@@ -71,7 +82,7 @@ internal sealed class TrayApp : ApplicationContext
             if (_recorder.State == RecorderState.Recording)
             {
                 if (_recordingApp is { HasExited: true }) _ = StopAsync();
-                else if (_auto is { } auto && !_following && !IsWindow(auto.Hwnd)) _ = FollowWindowAsync(auto);
+                else if (_session is { } session && !_following) CheckProgramWindow(session);
             }
             UpdateIcon();
         };
@@ -223,6 +234,7 @@ internal sealed class TrayApp : ApplicationContext
         _settings.PromptSeconds = next.PromptSeconds;
         _settings.MindAtticFolders = next.MindAtticFolders;
         _settings.ExcludedApps = next.ExcludedApps;
+        _settings.ProgramAudio = next.ProgramAudio;
         _mindAttic = MindAtticApps.From(_settings);
         _watcher.Refresh();
         if (next.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Set(next.StartWithWindows);
@@ -319,6 +331,7 @@ internal sealed class TrayApp : ApplicationContext
         var windows = AppWindowList.Get();
         _menu.Items.Add(MonitorMenu("Record Screen", m => _ = RecordAsync(ScreenTarget(m.Index)), idle));
         _menu.Items.Add(WindowMenu("Record App", windows, w => _ = RecordAsync(AppTarget(w)), idle));
+        _menu.Items.Add(RecordFromMenu(windows, (w, path) => _ = RecordProgramAsync(w, path), idle));
         _menu.Items.Add(new ToolStripMenuItem("Record Area...", null, (_, _) => _ = PickAreaAsync()) { Enabled = idle });
 
         var screenshot = new ToolStripMenuItem("Screenshot");
@@ -335,6 +348,7 @@ internal sealed class TrayApp : ApplicationContext
         _menu.Items.Add(new ToolStripMenuItem("Show Last Capture in Folder", null, (_, _) => ShowInExplorer(last!)) { Enabled = last is not null });
         _menu.Items.Add(new ToolStripMenuItem("Open Captures Folder", null, (_, _) => OpenCapturesFolder()));
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(AudioMenu());
         _menu.Items.Add(HotkeysMenu());
         _menu.Items.Add(new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings()));
         _menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => _ = ExitAsync()));
@@ -459,23 +473,59 @@ internal sealed class TrayApp : ApplicationContext
 
     /// <summary>
     /// A registered app, or any MindAttic app (M.CAPT-T362), started and showed its window: records that window
-    /// lossless at its own size (the MP4 is exported from it at the same size on stop), then asks whether to keep it.
+    /// lossless at its own size with audio (the MP4 is exported from it on stop), then asks whether to keep it.
     /// A one-shot arm is used up once the recording has started.
     /// </summary>
     private async Task OnAppStartedAsync(string path, int pid, WindowInfo window)
     {
         var app = _settings.Apps.FirstOrDefault(a => a.Is(path)) is { Watching: true } registered ? registered : null;
         if (app is null && !(_settings.RecordMindAtticApps && _mindAttic.Matches(path))) return;
-        var name = window.ProcessName.Length > 0 ? window.ProcessName : Path.GetFileNameWithoutExtension(path);
-        var display = app?.Name ?? (window.Title.Length > 0 && window.Title != name ? $"{name} ({window.Title})" : name);
+        var name = ProgramName(path, window);
+        var display = app?.Name ?? Display(name, window);
         if (_recorder.State != RecorderState.Idle)
         {
             Notify($"{display} started", "Not recorded: another recording is running."
                 + (app is not null ? " It stays set to record its next start." : ""), ToolTipIcon.Warning, 6000, null);
             return;
         }
-        await RecordAsync(WindowTarget(name, window), arm: false);
-        if (_recorder.State != RecorderState.Recording) return;
+        if (await StartProgramAsync(name, display, pid, window, automatic: true) is not { } session) return;
+        if (app is { Armed: true })
+        {
+            app.Armed = false;
+            SaveApps();
+        }
+        if (_settings.AskBeforeRecording) await AskToKeepAsync(session, window.Bounds);
+        else Notify($"Recording {display}", KeepHint, ToolTipIcon.Info, 4000, null);
+    }
+
+    /// <summary>
+    /// Record From: any running program picked from the menu, MindAttic or not (M.CAPT-T363). Recorded lossless with
+    /// audio and followed like an automatic start, with no prompt (you just asked for it).
+    /// </summary>
+    private async Task RecordProgramAsync(WindowInfo window, string? path)
+    {
+        if (_recorder.State != RecorderState.Idle) return;
+        var name = ProgramName(path, window);
+        var display = Display(name, window);
+        if (await StartProgramAsync(name, display, window.ProcessId, window, automatic: false) is null) return;
+        Notify($"Recording {display}", "Lossless with audio. If it changes resolution or opens a new window, the recording follows it. "
+            + KeepHint, ToolTipIcon.Info, 5000, null);
+    }
+
+    private const string KeepHint = "Right-click the tray icon: Stop saves it (lossless, then MP4), Dispose throws it away. It also stops when the app exits.";
+
+    private static string ProgramName(string? path, WindowInfo window) =>
+        window.ProcessName.Length > 0 ? window.ProcessName : path is not null ? Path.GetFileNameWithoutExtension(path) : "App";
+
+    private static string Display(string name, WindowInfo window) =>
+        window.Title.Length > 0 && window.Title != name ? $"{name} ({window.Title})" : name;
+
+    /// <summary>Starts recording <paramref name="window"/> and follows its program; null when the recording didn't start.</summary>
+    private async Task<ProgramSession?> StartProgramAsync(string name, string display, int pid, WindowInfo window, bool automatic)
+    {
+        var session = new ProgramSession(name, display, pid, window, automatic);
+        await RecordAsync(ProgramTarget(session, window), arm: false);
+        if (_recorder.State != RecorderState.Recording) return null;
         try
         {
             _recordingApp = Process.GetProcessById(pid);
@@ -484,26 +534,21 @@ internal sealed class TrayApp : ApplicationContext
         {
             _recordingApp = null;
         }
-        if (app is { Armed: true })
-        {
-            app.Armed = false;
-            SaveApps();
-        }
-        var session = _auto = new AutoSession(name, display, pid, window.Hwnd);
-        if (_settings.AskBeforeRecording) await AskToKeepAsync(session, window.Bounds);
-        else Notify($"Recording {display}", KeepHint, ToolTipIcon.Info, 4000, null);
+        return _session = session;
     }
 
-    private const string KeepHint = "Right-click the tray icon: Stop saves it (lossless, then MP4), Dispose throws it away. It also stops when the app exits.";
-
-    private ArmedTarget WindowTarget(string app, WindowInfo window) =>
-        new(CaptureTarget.Window(window.Hwnd), app, window.Title.Length > 0 ? window.Title : app, FocusedVideo, _settings.DefaultImage);
+    private ArmedTarget ProgramTarget(ProgramSession session, WindowInfo window)
+    {
+        var title = window.Title.Length > 0 ? window.Title : session.App;
+        return new(CaptureTarget.Window(window.Hwnd), session.App, session.Part > 1 ? $"{title} (part {session.Part})" : title,
+            FocusedVideo, _settings.DefaultImage, _settings.ProgramAudio);
+    }
 
     /// <summary>
     /// "Do you want to start recording?" while the recording already runs: Yes or the countdown keeps it, No disposes
     /// of it. The prompt closes by itself (counting as Yes) when the recording ends first.
     /// </summary>
-    private async Task AskToKeepAsync(AutoSession session, PixelRect near)
+    private async Task AskToKeepAsync(ProgramSession session, PixelRect near)
     {
         using var closed = new CancellationTokenSource();
         session.Prompt = closed;
@@ -516,7 +561,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             session.Prompt = null;
         }
-        if (!ReferenceEquals(_auto, session)) return;
+        if (!ReferenceEquals(_session, session)) return;
         if (keep)
         {
             Notify($"Recording {session.Name}", KeepHint, ToolTipIcon.Info, 4000, null);
@@ -527,24 +572,58 @@ internal sealed class TrayApp : ApplicationContext
     }
 
     /// <summary>
-    /// The recorded window closed but its app still runs (an Unreal splash before the game window, a launcher window
-    /// before the main one): records the app's new window instead. A take under a minute is dropped as the splash;
-    /// a longer one is saved before the new window's recording starts.
+    /// Once a second while a program records: when its window has closed (an Unreal splash, a launcher, a game that
+    /// rebuilds its window to change mode) or holds a new size for two checks (a resolution change), it moves on.
     /// </summary>
-    private async Task FollowWindowAsync(AutoSession session)
+    private void CheckProgramWindow(ProgramSession session)
     {
-        var next = Desktop.GetWindows().Where(w => w.ProcessId == session.Pid && w.Hwnd != session.Hwnd && w.Bounds.Width >= 100 && w.Bounds.Height >= 100)
-            .OrderByDescending(w => w.Bounds.Area).FirstOrDefault();
-        if (next is null) return; // checked again next second; the app's exit stops the recording
+        if (!IsWindow(session.Hwnd))
+        {
+            var next = Desktop.GetWindows().Where(w => w.ProcessId == session.Pid && w.Bounds.Width >= 100 && w.Bounds.Height >= 100)
+                .OrderByDescending(w => w.Bounds.Area).FirstOrDefault();
+            if (next is not null) _ = FollowAsync(session, next);
+            return; // no window yet: checked again next second; the app's exit stops the recording
+        }
+        if (IsIconic(session.Hwnd)) return;
+        if (Desktop.GetWindows().FirstOrDefault(w => w.Hwnd == session.Hwnd) is not { } now) return;
+        var size = ProgramSession.SizeOf(now);
+        if (size == session.Size || size.W < 100 || size.H < 100)
+        {
+            session.NewSize = null;
+            return;
+        }
+        if (session.NewSize != size)
+        {
+            session.NewSize = size; // wait for it to settle (a drag-resize, a mode switch mid-flight)
+            return;
+        }
+        _ = FollowAsync(session, now);
+    }
+
+    /// <summary>
+    /// Saves the part recorded so far and carries on recording <paramref name="next"/> at its own size as the next part:
+    /// a lossless master has one frame size, so a new resolution is a new file rather than a rescaled one. An automatic
+    /// start's first take under a minute is dropped as the splash or loading window.
+    /// </summary>
+    private async Task FollowAsync(ProgramSession session, WindowInfo next)
+    {
         _following = true;
         try
         {
-            if (_recorder.Elapsed < TimeSpan.FromMinutes(1)) await _recorder.DiscardAsync();
-            else if (await _recorder.StopAsync() is { } saved) Report(saved);
-            if (!ReferenceEquals(_auto, session) || session.Declined) return;
+            var splash = session.Automatic && session.Part == 1 && _recorder.Elapsed < TimeSpan.FromMinutes(1);
+            if (splash) await _recorder.DiscardAsync();
+            else if (await _recorder.StopAsync() is { } saved)
+            {
+                Report(saved);
+                AddPart(session, saved);
+            }
+            if (!ReferenceEquals(_session, session) || session.Declined) return;
             session.Hwnd = next.Hwnd;
-            await RecordAsync(WindowTarget(session.App, next), arm: false);
-            if (_recorder.State != RecorderState.Recording) EndAutoSession();
+            session.Size = ProgramSession.SizeOf(next);
+            session.NewSize = null;
+            if (!splash) session.Part++;
+            await RecordAsync(ProgramTarget(session, next), arm: false);
+            if (_recorder.State != RecorderState.Recording) EndSession();
             else if (session.Declined) await DisposeRecordingAsync();
         }
         finally
@@ -553,11 +632,11 @@ internal sealed class TrayApp : ApplicationContext
         }
     }
 
-    /// <summary>The app recording is over: closes its prompt if still open and stops watching its exit.</summary>
-    private void EndAutoSession()
+    /// <summary>The program recording is over: closes its prompt if still open and stops watching its exit.</summary>
+    private void EndSession()
     {
-        var session = _auto;
-        _auto = null;
+        var session = _session;
+        _session = null;
         try { session?.Prompt?.Cancel(); } catch (ObjectDisposedException) { /* prompt already answered */ }
         _recordingApp?.Dispose();
         _recordingApp = null;
@@ -565,6 +644,36 @@ internal sealed class TrayApp : ApplicationContext
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool IsWindow(nint hwnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsIconic(nint hwnd);
+
+    /// <summary>
+    /// Record From: one entry per running program with a window (its exe, icon and main window's title), MindAttic or
+    /// not, sorted by exe name. Picking one records it lossless with audio and follows it (M.CAPT-T363).
+    /// </summary>
+    private static ToolStripMenuItem RecordFromMenu(IReadOnlyList<WindowInfo> windows, Action<WindowInfo, string?> pick, bool idle)
+    {
+        var menu = new ToolStripMenuItem("Record From");
+        var programs = windows.Where(w => w.Bounds.Width >= 100 && w.Bounds.Height >= 100)
+            .GroupBy(w => w.ProcessId)
+            .Select(g => g.OrderByDescending(w => w.Bounds.Area).First())
+            .Select(w => (Window: w, Path: AppWatcher.ExePath(w.ProcessId)))
+            .GroupBy(x => x.Path ?? x.Window.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(x => x.Window.Bounds.Area).First())
+            .OrderBy(x => x.Path is { } p ? Path.GetFileName(p) : x.Window.ProcessName, StringComparer.OrdinalIgnoreCase);
+        foreach (var (w, path) in programs)
+        {
+            var exe = path is not null ? Path.GetFileName(path) : w.ProcessName + ".exe";
+            var title = w.Title.Length > 50 ? w.Title[..47] + "..." : w.Title;
+            menu.DropDownItems.Add(new ToolStripMenuItem($"{exe}  -  {title}".Replace("&", "&&"), AppWindowList.Icon(w.Hwnd), (_, _) => pick(w, path))
+            {
+                ToolTipText = path ?? w.ProcessName,
+            });
+        }
+        menu.Enabled = idle && menu.DropDownItems.Count > 0;
+        return menu;
+    }
 
     private ArmedTarget Remember(SavedRegion region)
     {
@@ -636,7 +745,7 @@ internal sealed class TrayApp : ApplicationContext
         if (arm) _armed = target;
         try
         {
-            await _recorder.StartAsync(target.Target, target.App, target.Label, TrayFormats.Recording(target.Video));
+            await _recorder.StartAsync(target.Target, target.App, target.Label, TrayFormats.Recording(target.Video), target.Audio);
         }
         catch (CaptureException ex)
         {
@@ -652,17 +761,78 @@ internal sealed class TrayApp : ApplicationContext
 
     private async Task StopAsync()
     {
-        EndAutoSession();
+        var session = _session;
+        EndSession();
         _border?.Close();
         _border = null;
         var result = await _recorder.StopAsync();
         if (result is not null) Report(result);
+        if (session is null || session.Declined) return;
+        if (result is not null) AddPart(session, result);
+        if (session.Parts.Count > 1) await JoinPartsAsync(session);
+    }
+
+    private static void AddPart(ProgramSession session, CaptureResult result)
+    {
+        if (result.Succeeded && result.Files.FirstOrDefault(f => f.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) is { } mp4)
+            session.Parts.Add((mp4, session.Size));
+    }
+
+    /// <summary>
+    /// A program recording that followed its app through a new window or resolution was saved in parts (each lossless
+    /// master has one frame size); their MP4s are joined into one MP4 with audio beside the first part, at the largest
+    /// part's size with the others letterboxed (M.CAPT-T363). The parts stay as they are.
+    /// </summary>
+    private async Task JoinPartsAsync(ProgramSession session)
+    {
+        var first = session.Parts[0].Mp4;
+        var output = Path.Combine(Path.GetDirectoryName(first)!, Path.GetFileNameWithoutExtension(first) + $"_All{session.Parts.Count}Parts.mp4");
+        var (w, h) = session.Parts.Select(p => p.Size).MaxBy(z => (long)z.W * z.H);
+        var ffmpeg = CreateOptions(session.App).FfmpegPath;
+        var parts = session.Parts.Select(p => p.Mp4).ToList();
+        Notify($"Joining {session.Name}", $"Making one MP4 from its {parts.Count} parts...", ToolTipIcon.Info, 4000, null);
+        try
+        {
+            string joined;
+            try
+            {
+                joined = await CaptureEngine.JoinVideosAsync(parts, output, w, h, _settings.ProgramAudio != AudioMode.None, ffmpeg);
+            }
+            catch (CaptureException) when (_settings.ProgramAudio != AudioMode.None)
+            {
+                // A part without an audio track (its audio device failed) can't join with sound; keep the picture.
+                joined = await CaptureEngine.JoinVideosAsync(parts, output, w, h, audio: false, ffmpeg);
+            }
+            _lastCapture = joined;
+            Notify($"{session.Name}: one MP4", $"{parts.Count} parts joined into {Path.GetFileName(joined)}.", ToolTipIcon.Info, 8000, joined);
+        }
+        catch (CaptureException ex)
+        {
+            ShowError("Joining the parts failed", $"{ex.Message} The parts are saved one by one.");
+        }
+    }
+
+    /// <summary>Audio recorded with program recordings: none, what you hear (default), or that plus the microphone.</summary>
+    private ToolStripMenuItem AudioMenu()
+    {
+        var menu = new ToolStripMenuItem("Audio");
+        foreach (var (mode, text) in new[] { (AudioMode.None, "No Audio"), (AudioMode.App, "App Audio (no microphone)"), (AudioMode.AppAndMic, "App Audio and Microphone") })
+            menu.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) =>
+            {
+                _settings.ProgramAudio = mode;
+                _store.Save(_settings);
+            })
+            {
+                Checked = _settings.ProgramAudio == mode,
+                ToolTipText = "Recorded with Record From, MindAttic apps and Record on Next Start: lossless in the .mkv, AAC in the .mp4.",
+            });
+        return menu;
     }
 
     /// <summary>Stops the recording and saves nothing (the tray's Dispose, or No on the prompt).</summary>
     private async Task DisposeRecordingAsync()
     {
-        EndAutoSession();
+        EndSession();
         _border?.Close();
         _border = null;
         var label = _recorder.Label;

@@ -122,6 +122,17 @@ public sealed class CaptureEngine : ICapture
         string ffmpegPath = "ffmpeg", ICaptureLog? log = null, CancellationToken ct = default) =>
         GifExporter.ExportAsync(FfmpegLocator.Find(ffmpegPath), frames, fps, output, maxWidth, log ?? new TraceCaptureLog(), ct);
 
+    /// <summary>
+    /// Joins the parts of one recording (videos of different frame sizes, e.g. before and after a resolution change) into
+    /// one H.264/AAC MP4 at <paramref name="width"/> x <paramref name="height"/>: each part scaled to fit with its aspect
+    /// kept and letterboxed, in order, with its audio when <paramref name="audio"/> (every part must then have a track).
+    /// </summary>
+    /// <returns>The MP4's full path.</returns>
+    /// <exception cref="CaptureException">No parts exist, or ffmpeg is missing or fails.</exception>
+    public static Task<string> JoinVideosAsync(IReadOnlyList<string> parts, string output, int width, int height, bool audio,
+        string ffmpegPath = "ffmpeg", ICaptureLog? log = null, CancellationToken ct = default) =>
+        VideoJoiner.JoinAsync(FfmpegLocator.Find(ffmpegPath), parts, output, width, height, audio, log ?? new TraceCaptureLog(), ct);
+
     /// <summary>Validates options, loads rules, and starts the tape when session recording or the replay buffer is on.</summary>
     public async Task StartAsync(CancellationToken ct = default)
     {

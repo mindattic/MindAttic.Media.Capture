@@ -170,6 +170,12 @@ internal sealed class TraySettings
             + "Defaults to the always-on MindAttic tools.")]
     public string? ExcludedApps { get; set; } = MindAtticApps.DefaultExclusions;
 
+    /// <summary>Audio recorded with Record From, MindAttic app and Record on Next Start recordings (M.CAPT-T363).</summary>
+    [Setting("Audio with program recordings", Group = "Programs", Order = 1,
+        Help = "Sound recorded with a program's video (Record From, MindAttic apps, Record on Next Start), lossless FLAC in "
+            + "the .mkv and AAC in the .mp4. App is everything you hear (the system mix); App and mic adds the default microphone.")]
+    public AudioMode ProgramAudio { get; set; } = AudioMode.App;
+
     /// <summary>The registered app for <paramref name="exePath"/>, added when it isn't one yet.</summary>
     public WatchedApp App(string exePath)
     {

@@ -181,6 +181,15 @@ public class TraySettingsTests
     }
 
     [Test]
+    public void Setting_ProgramAudio_DefaultsToAppAudioWithoutTheMicAndRoundTrips()
+    {
+        Assert.That(new TraySettings().ProgramAudio, Is.EqualTo(AudioMode.App), "what you hear, no microphone");
+        var s = RoundTrip(Store(), x => x.ProgramAudio = AudioMode.AppAndMic);
+        Assert.That(s.ProgramAudio, Is.EqualTo(AudioMode.AppAndMic));
+        Assert.That(File.ReadAllText(Store().FilePath), Does.Contain("\"AppAndMic\""), "stored by name");
+    }
+
+    [Test]
     public void EverySettingHasItsOwnTest()
     {
         var tested = GetType().GetMethods().Select(m => m.Name).Where(n => n.StartsWith("Setting_")).ToList();
