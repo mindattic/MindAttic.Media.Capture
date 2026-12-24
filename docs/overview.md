@@ -60,15 +60,15 @@ The agent and the tray recorder are installed together (see Install and deploy b
 
 `run.ps1` (or a double-click on `run.bat` beside it) opens the MindAttic run menu from the shared `deploy-lib.ps1`:
 
-1. **Redeploy** builds the agent (`capture.exe`) and tray recorder (`capture-tray.exe`) Release (framework-dependent) flat into `R:\Apps\MindAttic.Media.Capture` (the Release folder, MAT-T550), then installs the Release build.
-2. **Run Debug** runs `Debug\capture-tray.exe` in the console; extra arguments pass through.
-3. **Run Release** starts `Release\capture-tray.exe` as a double-click would.
+1. **Run** starts the deployed `capture-tray.exe` as a double-click would.
+2. **Redeploy** builds the agent (`capture.exe`) and tray recorder (`capture-tray.exe`) Release (framework-dependent) flat into `R:\Apps\MindAttic.Media.Capture` (the Release folder, MAT-T550), then installs the Release build.
+3. **Exit**.
 
-Picks combine: `13` is Deploy & Run.
+Picks combine: `21` is Redeploy, then Run. `-RunDebug`, not on the menu, runs the repo's Debug `capture-tray.exe` in the console; extra arguments pass through.
 
 ```powershell
 .\run.ps1                         # the menu
-.\run.ps1 -Redeploy               # build both configs and install the Release build (no prompt: agents use this)
+.\run.ps1 -Redeploy               # build Release and install it (no prompt: agents use this)
 .\run.ps1 -Redeploy -RunRelease   # deploy and run (-Launch is the old name for it)
 .\run.ps1 -Redeploy -DryRun       # print what it would build
 ```
