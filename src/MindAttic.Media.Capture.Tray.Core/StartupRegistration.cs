@@ -8,10 +8,11 @@ internal static class StartupRegistration
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "MindAttic Capture Tray";
 
-    public static bool IsEnabled(string exePath)
+    /// <summary>Whether <paramref name="exePath"/> starts with Windows; null asks whether any exe is registered.</summary>
+    public static bool IsEnabled(string? exePath)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(ValueName) is string command && command.Contains(exePath, StringComparison.OrdinalIgnoreCase);
+        return key?.GetValue(ValueName) is string command && (exePath is null || command.Contains(exePath, StringComparison.OrdinalIgnoreCase));
     }
 
     public static void Set(string exePath, bool enabled)

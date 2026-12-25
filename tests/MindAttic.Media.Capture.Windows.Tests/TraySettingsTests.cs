@@ -190,6 +190,20 @@ public class TraySettingsTests
     }
 
     [Test]
+    public void Setting_UiHostIdleExitSeconds_DefaultsToAMinuteAndRoundTrips()
+    {
+        Assert.That(new TraySettings().UiHostIdleExitSeconds, Is.EqualTo(60));
+        Assert.That(RoundTrip(Store(), s => s.UiHostIdleExitSeconds = 300).UiHostIdleExitSeconds, Is.EqualTo(300));
+    }
+
+    [Test]
+    public void Setting_UiHostRefreshSeconds_DefaultsToFiveAndRoundTrips()
+    {
+        Assert.That(new TraySettings().UiHostRefreshSeconds, Is.EqualTo(5));
+        Assert.That(RoundTrip(Store(), s => s.UiHostRefreshSeconds = 30).UiHostRefreshSeconds, Is.EqualTo(30));
+    }
+
+    [Test]
     public void EverySettingHasItsOwnTest()
     {
         var tested = GetType().GetMethods().Select(m => m.Name).Where(n => n.StartsWith("Setting_")).ToList();

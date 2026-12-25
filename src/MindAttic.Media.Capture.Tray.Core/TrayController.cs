@@ -29,13 +29,19 @@ internal sealed record KeepQuestion(string Name, int Seconds, PixelRect Near);
 /// </summary>
 internal sealed partial class TrayController
 {
+    /// <summary>
+    /// Held by the one process that runs a recorder, capture-tray.exe or the UiHost, before it builds the controller: two would
+    /// fight over the hotkeys and settings and could record at the same time.
+    /// </summary>
+    public const string InstanceMutex = @"Local\MindAttic.Capture.Tray";
+
     private const string DesktopApp = "Desktop";
 
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SettingsDebounce = TimeSpan.FromMilliseconds(300);
 
     private readonly SynchronizationContext _owner;
-    private readonly string _startupExe;
+    private readonly string? _startupExe;
     private readonly Func<KeepQuestion, CancellationToken, Task<bool>> _askToKeep;
     private readonly JsonSettingsStore<TraySettings> _store;
     private readonly TraySettings _settings;
@@ -52,9 +58,9 @@ internal sealed partial class TrayController
     private bool _exited;
 
     /// <param name="owner">The context of the thread constructing this, which everything runs on.</param>
-    /// <param name="startupExe">The exe Start with Windows starts.</param>
+    /// <param name="startupExe">The exe Start with Windows starts; null leaves the Windows startup entry alone.</param>
     /// <param name="askToKeep">Asks whether to keep an automatic recording; cancelled (counting as Yes) when it ends unanswered.</param>
-    public TrayController(SynchronizationContext owner, string startupExe, Func<KeepQuestion, CancellationToken, Task<bool>> askToKeep,
+    public TrayController(SynchronizationContext owner, string? startupExe, Func<KeepQuestion, CancellationToken, Task<bool>> askToKeep,
         JsonSettingsStore<TraySettings>? store = null)
     {
         _owner = owner;
@@ -62,7 +68,7 @@ internal sealed partial class TrayController
         _askToKeep = askToKeep;
         _store = store ?? TraySettings.CreateStore();
         var primary = Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary);
-        _settings = TraySettings.Load(primary?.Bounds ?? new PixelRect(0, 0, 1920, 1080), () => StartupRegistration.IsEnabled(startupExe), _store);
+        _settings = TraySettings.LoadHere(startupExe, _store);
         _mindAttic = MindAtticApps.From(_settings);
         Armed = ScreenTarget(primary?.Index ?? 0);
         _tick = new Timer(_ => Post(Tick));
@@ -111,9 +117,14 @@ internal sealed partial class TrayController
     public void Start()
     {
         if (_hotkeys.Register(_settings.Hotkeys()) is { } problem) NotifyError("Hotkey not available", problem);
-        if (_settings.StartWithWindows != StartupRegistration.IsEnabled(_startupExe)) StartupRegistration.Set(_startupExe, _settings.StartWithWindows);
+        RegisterStartup(_settings.StartWithWindows);
         WatchSettings();
         RaiseStateChanged();
+    }
+
+    private void RegisterStartup(bool enabled)
+    {
+        if (_startupExe is not null && enabled != StartupRegistration.IsEnabled(_startupExe)) StartupRegistration.Set(_startupExe, enabled);
     }
 
     // Edits saved in MindAttic.Vault.Desktop take effect without a restart.
@@ -366,9 +377,11 @@ internal sealed partial class TrayController
         _settings.MindAtticFolders = next.MindAtticFolders;
         _settings.ExcludedApps = next.ExcludedApps;
         _settings.ProgramAudio = next.ProgramAudio;
+        _settings.UiHostIdleExitSeconds = next.UiHostIdleExitSeconds;
+        _settings.UiHostRefreshSeconds = next.UiHostRefreshSeconds;
         _mindAttic = MindAtticApps.From(_settings);
         _watcher.Refresh();
-        if (next.StartWithWindows != StartupRegistration.IsEnabled(_startupExe)) StartupRegistration.Set(_startupExe, next.StartWithWindows);
+        RegisterStartup(next.StartWithWindows);
         _settings.StartWithWindows = next.StartWithWindows;
         RaiseStateChanged();
     }

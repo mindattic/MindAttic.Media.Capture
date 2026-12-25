@@ -58,6 +58,8 @@ manifest under `R:\MindAttic\Media\Capture\{RepoName}`.
 - `src/MindAttic.Media.Capture.Tray` — `capture-tray.exe`, the hand recorder's WinForms menu, balloons and area selector: a view over `TrayController`.
 - `src/MindAttic.Media.Capture.Tray.Core` — the hand recorder's logic with no UI framework: `TrayController` (all state and actions), recorder, settings, app
   watcher, window list, area geometry, start with Windows and global hotkeys.
+- `src/MindAttic.Media.Capture.UiHost` — `MindAttic.Media.Capture.UiHost.exe`, the hand recorder with no window: `TrayController` on
+  `MindAttic.Components.Electron.Host`, publishing its state as `capture.*` paths. It and `capture-tray.exe` never run together.
 - `unity/com.mindattic.media.capture`, `unreal/MindAttic.Media.Capture.Unreal` — engine packages.
 - `tests/MindAttic.Media.Capture.Tests`, `tests/MindAttic.Media.Capture.Windows.Tests` — NUnit.
 

@@ -176,6 +176,17 @@ internal sealed class TraySettings
             + "the .mkv and AAC in the .mp4. App is everything you hear (the system mix); App and mic adds the default microphone.")]
     public AudioMode ProgramAudio { get; set; } = AudioMode.App;
 
+    [Setting("Stop without a window after (seconds)", Group = "Electron app", Order = 1,
+        Help = "How long the Electron app's recorder keeps running once no window is connected to it. It saves any recording first. "
+            + "Applies the next time it starts.")]
+    [SettingRange(10, 3600)]
+    public int UiHostIdleExitSeconds { get; set; } = 60;
+
+    [Setting("Check monitors every (seconds)", Group = "Electron app", Order = 2,
+        Help = "How often the Electron app looks for a monitor added or removed, and whether the last capture's file is still there.")]
+    [SettingRange(1, 3600)]
+    public int UiHostRefreshSeconds { get; set; } = 5;
+
     /// <summary>The registered app for <paramref name="exePath"/>, added when it isn't one yet.</summary>
     public WatchedApp App(string exePath)
     {
@@ -189,6 +200,14 @@ internal sealed class TraySettings
     /// <summary>The Vault store (camelCase, enum names) in the app's per-machine folder.</summary>
     public static JsonSettingsStore<TraySettings> CreateStore(string? directory = null) =>
         new(directory ?? VaultPaths.LocalApp(AppId), JsonSettingsStore<TraySettings>.DefaultFileName, StoreJson);
+
+    /// <summary>This machine's settings, with its primary monitor for a first run; see <see cref="Load"/>.</summary>
+    /// <param name="startupExe">The exe Start with Windows starts, or null for whichever is registered.</param>
+    public static TraySettings LoadHere(string? startupExe, JsonSettingsStore<TraySettings>? store = null)
+    {
+        var primary = Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.Bounds ?? new PixelRect(0, 0, 1920, 1080);
+        return Load(primary, () => StartupRegistration.IsEnabled(startupExe), store);
+    }
 
     /// <summary>
     /// The settings. First run: today's <c>tray.json</c> (and the registry's start-with-Windows) are imported;

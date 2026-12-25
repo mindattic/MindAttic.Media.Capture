@@ -6,6 +6,7 @@
     <Project Path="src/MindAttic.Media.Capture.Agent/MindAttic.Media.Capture.Agent.csproj" />
     <Project Path="src/MindAttic.Media.Capture.Tray/MindAttic.Media.Capture.Tray.csproj" />
     <Project Path="src/MindAttic.Media.Capture.Tray.Core/MindAttic.Media.Capture.Tray.Core.csproj" />
+    <Project Path="src/MindAttic.Media.Capture.UiHost/MindAttic.Media.Capture.UiHost.csproj" />
     <Project Path="src/MindAttic.Media.Capture.Wpf/MindAttic.Media.Capture.Wpf.csproj" />
     <Project Path="src/MindAttic.Media.Capture.WebView2/MindAttic.Media.Capture.WebView2.csproj" />
     <Project Path="src/MindAttic.Media.Capture.Web/MindAttic.Media.Capture.Web.csproj" />
