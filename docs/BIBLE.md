@@ -55,8 +55,8 @@ manifest under `R:\MindAttic\Media\Capture\{RepoName}`.
 - `src/MindAttic.Media.Capture.Sets` — preview sets (`preview.json`, store, Viewer handoff).
 - `src/MindAttic.Media.Capture.Web` — headless page screenshots and video through Playwright and Edge.
 - `src/MindAttic.Media.Capture.Agent` — `capture.exe`: record, serve, host, web, set, gif, recover, mcp.
-- `src/MindAttic.Media.Capture.Tray` — `capture-tray.exe`, the hand recorder's WinForms menu and area selector.
-- `src/MindAttic.Media.Capture.Tray.Core` — the hand recorder's logic with no UI framework: recorder, settings, app
+- `src/MindAttic.Media.Capture.Tray` — `capture-tray.exe`, the hand recorder's WinForms menu, balloons and area selector: a view over `TrayController`.
+- `src/MindAttic.Media.Capture.Tray.Core` — the hand recorder's logic with no UI framework: `TrayController` (all state and actions), recorder, settings, app
   watcher, window list, area geometry, start with Windows and global hotkeys.
 - `unity/com.mindattic.media.capture`, `unreal/MindAttic.Media.Capture.Unreal` — engine packages.
 - `tests/MindAttic.Media.Capture.Tests`, `tests/MindAttic.Media.Capture.Windows.Tests` — NUnit.
