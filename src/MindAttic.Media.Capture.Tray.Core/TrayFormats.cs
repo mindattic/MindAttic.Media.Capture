@@ -37,6 +37,10 @@ internal static class TrayFormats
 
     public static string Name(ImageFormat f) => f.ToString().ToUpperInvariant();
 
+    /// <summary>"01:15", or "2:01:15" from an hour up.</summary>
+    public static string Elapsed(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+
     /// <summary>
     /// The engine options for <paramref name="f"/>. Everything goes through the Trailer preset (no output scaling),
     /// so MP4-only of a tall 9:16 area keeps its full height rather than being cut to 1080.

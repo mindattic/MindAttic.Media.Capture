@@ -60,9 +60,11 @@ internal sealed class TrayApp : ApplicationContext
         public static (int W, int H) SizeOf(WindowInfo w) => (w.Bounds.Width & ~1, w.Bounds.Height & ~1);
     }
 
+    internal static string ExePath => Environment.ProcessPath!;
+
     public TrayApp()
     {
-        _settings = TraySettings.Load(PrimaryMonitor(), _store);
+        _settings = TraySettings.Load(PrimaryMonitor(), () => StartupRegistration.IsEnabled(ExePath), _store);
         _mindAttic = MindAtticApps.From(_settings);
         _armed = ScreenTarget(Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.Index ?? 0);
         _recorder = new Recorder(CreateOptions);
@@ -87,10 +89,11 @@ internal sealed class TrayApp : ApplicationContext
             UpdateIcon();
         };
         _hotkeys.Pressed += hotkey => ui.Post(_ => OnHotkey(hotkey), null);
-        _watcher = new AppWatcher(() => _settings.Apps, () => _settings.RecordMindAtticApps, path => _mindAttic.Matches(path));
+        _watcher = new AppWatcher(() => _settings.Apps, () => _settings.RecordMindAtticApps, path => _mindAttic.Matches(path),
+            work => ui.Post(_ => work(), null));
         _watcher.WindowReady += (path, pid, window) => _ = OnAppStartedAsync(path, pid, window);
         RegisterHotkeys();
-        if (_settings.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Set(_settings.StartWithWindows);
+        if (_settings.StartWithWindows != StartupRegistration.IsEnabled(ExePath)) StartupRegistration.Set(ExePath, _settings.StartWithWindows);
         BuildMenu();
         UpdateIcon();
 
@@ -209,7 +212,7 @@ internal sealed class TrayApp : ApplicationContext
         _settings.ProgramAudio = next.ProgramAudio;
         _mindAttic = MindAtticApps.From(_settings);
         _watcher.Refresh();
-        if (next.StartWithWindows != StartupRegistration.IsEnabled()) StartupRegistration.Set(next.StartWithWindows);
+        if (next.StartWithWindows != StartupRegistration.IsEnabled(ExePath)) StartupRegistration.Set(ExePath, next.StartWithWindows);
         _settings.StartWithWindows = next.StartWithWindows;
         UpdateIcon();
     }
@@ -357,7 +360,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         var menu = new ToolStripMenuItem(text) { Enabled = enabled && windows.Count > 0 };
         foreach (var w in windows)
-            menu.DropDownItems.Add(new ToolStripMenuItem(AppWindowList.MenuText(w), AppWindowList.Icon(w.Hwnd), (_, _) => pick(w)));
+            menu.DropDownItems.Add(new ToolStripMenuItem(AppWindowMenu.Text(w), AppWindowMenu.Icon(w.Hwnd), (_, _) => pick(w)));
         return menu;
     }
 
@@ -414,7 +417,7 @@ internal sealed class TrayApp : ApplicationContext
             .Where(x => x.Path is not null && !_settings.Apps.Any(a => a.Is(x.Path)))
             .DistinctBy(x => x.Path, StringComparer.OrdinalIgnoreCase);
         foreach (var (w, path) in programs)
-            running.DropDownItems.Add(new ToolStripMenuItem(AppWindowList.MenuText(w), AppWindowList.Icon(w.Hwnd), (_, _) => ArmApp(path!)) { ToolTipText = path });
+            running.DropDownItems.Add(new ToolStripMenuItem(AppWindowMenu.Text(w), AppWindowMenu.Icon(w.Hwnd), (_, _) => ArmApp(path!)) { ToolTipText = path });
         running.Enabled = running.DropDownItems.Count > 0;
         menu.DropDownItems.Add(running);
         menu.DropDownItems.Add(new ToolStripMenuItem("Add Program...", null, (_, _) => PickApp()));
@@ -650,7 +653,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             var exe = path is not null ? Path.GetFileName(path) : w.ProcessName + ".exe";
             var title = w.Title.Length > 50 ? w.Title[..47] + "..." : w.Title;
-            menu.DropDownItems.Add(new ToolStripMenuItem($"{exe}  -  {title}".Replace("&", "&&"), AppWindowList.Icon(w.Hwnd), (_, _) => pick(w, path))
+            menu.DropDownItems.Add(new ToolStripMenuItem($"{exe}  -  {title}".Replace("&", "&&"), AppWindowMenu.Icon(w.Hwnd), (_, _) => pick(w, path))
             {
                 ToolTipText = path ?? w.ProcessName,
             });
@@ -682,10 +685,7 @@ internal sealed class TrayApp : ApplicationContext
     private static PixelRect PrimaryMonitor() =>
         Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.Bounds ?? new PixelRect(0, 0, 1920, 1080);
 
-    private string StopText() => $"Stop Recording ({FormatElapsed(_recorder.Elapsed)})";
-
-    internal static string FormatElapsed(TimeSpan t) =>
-        t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+    private string StopText() => $"Stop Recording ({TrayFormats.Elapsed(_recorder.Elapsed)})";
 
     /// <summary>
     /// Opens the area selector where the last one left off. Enter arms the area for the hotkeys; the toolbar's
@@ -880,7 +880,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             case RecorderState.Recording:
                 _icon.Icon = TrayIcons.Recording;
-                _icon.Text = Truncate($"Recording {FormatElapsed(_recorder.Elapsed)} - {_recorder.Label} (click or {_settings.RecordHotkey} to stop)");
+                _icon.Text = Truncate($"Recording {TrayFormats.Elapsed(_recorder.Elapsed)} - {_recorder.Label} (click or {_settings.RecordHotkey} to stop)");
                 _tick.Start();
                 break;
             case RecorderState.Starting or RecorderState.Stopping:

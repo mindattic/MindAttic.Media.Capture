@@ -10,13 +10,19 @@ namespace MindAttic.Media.Capture.Tray;
 /// <c>autoRecord</c> test accepts. While either is on it polls every 1.5 s for new processes (no admin, no hooks),
 /// reads each new one's full exe path once, then waits for the process's window (at least 100x100, the same window
 /// seen on two polls so it has its real size) and raises <see cref="WindowReady"/>. Processes already running when
-/// watching starts are not starts.
+/// watching starts are not starts. The timer only posts each poll to the owner's thread, so everything here,
+/// <see cref="WindowReady"/> included, runs on that one thread.
 /// </summary>
 internal sealed class AppWatcher : IDisposable
 {
     private static readonly TimeSpan WindowTimeout = TimeSpan.FromMinutes(2);
 
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1500 };
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(1500);
+
+    private readonly Timer _timer;
+    private bool _polling;
+    // 1 while a poll is posted but not yet run, so a busy owner doesn't collect a backlog of them.
+    private int _posted;
     private readonly Func<IReadOnlyList<WatchedApp>> _apps;
     private readonly Func<string, bool> _autoRecord;
     private readonly Func<bool> _autoRecordOn;
@@ -38,12 +44,16 @@ internal sealed class AppWatcher : IDisposable
     /// <param name="apps">The registered apps; one that is <see cref="WatchedApp.Watching"/> is recorded on start.</param>
     /// <param name="autoRecordOn">Whether MindAttic apps are recorded on start at all.</param>
     /// <param name="autoRecord">Whether an exe path is a MindAttic app to record.</param>
-    public AppWatcher(Func<IReadOnlyList<WatchedApp>> apps, Func<bool> autoRecordOn, Func<string, bool> autoRecord)
+    /// <param name="post">Queues work on the owner's thread, the one that constructs, refreshes and disposes this.</param>
+    public AppWatcher(Func<IReadOnlyList<WatchedApp>> apps, Func<bool> autoRecordOn, Func<string, bool> autoRecord, Action<Action> post)
     {
         _apps = apps;
         _autoRecordOn = autoRecordOn;
         _autoRecord = autoRecord;
-        _timer.Tick += (_, _) => Poll();
+        _timer = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref _posted, 1) == 0) post(PostedPoll);
+        });
         Refresh();
     }
 
@@ -54,14 +64,29 @@ internal sealed class AppWatcher : IDisposable
     {
         if (!Needed)
         {
-            _timer.Stop();
+            StopPolling();
             _primed = false;
             _seen.Clear();
             _pending.Clear();
             return;
         }
         Poll();
-        _timer.Start();
+        if (_polling) return;
+        _polling = true;
+        _timer.Change(PollInterval, PollInterval);
+    }
+
+    private void StopPolling()
+    {
+        _polling = false;
+        _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    private void PostedPoll()
+    {
+        Volatile.Write(ref _posted, 0);
+        // Watching may have stopped between the tick and this call.
+        if (_polling) Poll();
     }
 
     private void Poll()
@@ -118,7 +143,11 @@ internal sealed class AppWatcher : IDisposable
         }
     }
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        _polling = false;
+        _timer.Dispose();
+    }
 
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 

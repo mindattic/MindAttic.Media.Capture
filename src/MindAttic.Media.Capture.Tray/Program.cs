@@ -11,7 +11,7 @@ internal static class Program
         if (args.Contains(MindAttic.Vault.Settings.Manifest.SettingsManifestCommand.Switch, StringComparer.OrdinalIgnoreCase))
         {
             var primary = Desktop.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.Bounds ?? new PixelRect(0, 0, 1920, 1080);
-            TraySettings.Load(primary);
+            TraySettings.Load(primary, () => StartupRegistration.IsEnabled(TrayApp.ExePath));
             return;
         }
 

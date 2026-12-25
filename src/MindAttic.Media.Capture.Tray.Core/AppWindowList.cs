@@ -3,7 +3,7 @@ using MindAttic.Media.Capture.Windows;
 
 namespace MindAttic.Media.Capture.Tray;
 
-/// <summary>The windows offered by Record App / Screenshot App: other processes' visible windows, with their icons.</summary>
+/// <summary>The windows offered by Record App / Screenshot App: other processes' visible windows, and their icons as PNG.</summary>
 internal static class AppWindowList
 {
     private const uint WM_GETICON = 0x007F;
@@ -52,15 +52,8 @@ internal static class AppWindowList
         return cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
     }
 
-    public static string MenuText(WindowInfo w)
-    {
-        var title = w.Title.Length > 60 ? w.Title[..57] + "..." : w.Title;
-        // '&' would turn the next letter into a menu mnemonic.
-        return $"{title.Replace("&", "&&")}  ({w.ProcessName})";
-    }
-
-    /// <summary>The window's small icon, or null; a hung window can't stall the menu (100 ms timeout).</summary>
-    public static Image? Icon(nint hwnd)
+    /// <summary>The window's small icon as a PNG, or null; a hung window can't stall the caller (100 ms timeout).</summary>
+    public static byte[]? IconPng(nint hwnd)
     {
         nint handle = 0;
         if (SendMessageTimeout(hwnd, WM_GETICON, ICON_SMALL2, 0, SMTO_ABORTIFHUNG, 100, out var result) != 0) handle = result;
@@ -69,7 +62,10 @@ internal static class AppWindowList
         try
         {
             using var icon = System.Drawing.Icon.FromHandle(handle);
-            return icon.ToBitmap();
+            using var bitmap = icon.ToBitmap();
+            using var png = new MemoryStream();
+            bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+            return png.ToArray();
         }
         catch (Exception ex) when (ex is ArgumentException or ExternalException)
         {

@@ -194,14 +194,15 @@ internal sealed class TraySettings
     /// The settings. First run: today's <c>tray.json</c> (and the registry's start-with-Windows) are imported;
     /// with neither, a "YouTube Short" frame on <paramref name="primaryMonitor"/>. Writes the manifest Vault renders.
     /// </summary>
-    public static TraySettings Load(PixelRect primaryMonitor, JsonSettingsStore<TraySettings>? store = null,
-        string? legacyPath = null, Func<bool>? startWithWindows = null)
+    /// <param name="startWithWindows">Whether the tray's exe starts with Windows now (<see cref="StartupRegistration.IsEnabled"/>); read on first run only.</param>
+    public static TraySettings Load(PixelRect primaryMonitor, Func<bool> startWithWindows,
+        JsonSettingsStore<TraySettings>? store = null, string? legacyPath = null)
     {
         store ??= CreateStore();
         if (!store.Exists())
         {
             var seeded = ReadLegacy(legacyPath ?? LegacyPath) ?? Defaults(primaryMonitor);
-            seeded.StartWithWindows = (startWithWindows ?? StartupRegistration.IsEnabled)();
+            seeded.StartWithWindows = startWithWindows();
             store.Save(seeded);
         }
         return store.LoadOrSeed();

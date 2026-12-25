@@ -7,7 +7,7 @@ internal static class CaptureReport
     {
         if (result.Succeeded)
         {
-            var kind = result.Kind == CaptureKind.Screenshot ? "Screenshot" : $"Recording ({TrayApp.FormatElapsed(result.Duration)})";
+            var kind = result.Kind == CaptureKind.Screenshot ? "Screenshot" : $"Recording ({TrayFormats.Elapsed(result.Duration)})";
             var names = string.Join(Environment.NewLine, result.Files.Select(f => $"{Path.GetFileName(f)}  ({Size(f)})"));
             return ($"{kind} saved", $"{names}{Environment.NewLine}Click to show it in its folder.");
         }

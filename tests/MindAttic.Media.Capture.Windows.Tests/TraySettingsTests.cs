@@ -24,7 +24,7 @@ public class TraySettingsTests
     public void TearDown() => Directory.Delete(_dir, recursive: true);
 
     private JsonSettingsStore<TraySettings> Store() => TraySettings.CreateStore(_dir);
-    private TraySettings Load(bool startup = false) => TraySettings.Load(Primary, Store(), Legacy, () => startup);
+    private TraySettings Load(bool startup = false) => TraySettings.Load(Primary, () => startup, Store(), Legacy);
 
     /// <summary>Writes today's pre-Vault tray.json (PascalCase, enum names) the way the old tray did.</summary>
     private void WriteLegacy(string json) => File.WriteAllText(Legacy, json);
@@ -269,7 +269,7 @@ public class TraySettingsTests
     [Test]
     public void The_old_settings_window_is_gone()
     {
-        var asm = typeof(TraySettings).Assembly;
+        var asm = typeof(TrayApp).Assembly;
         Assert.That(asm.GetType("MindAttic.Media.Capture.Tray.SettingsForm"), Is.Null);
         Assert.That(asm.GetType("MindAttic.Media.Capture.Tray.TrayPreferences"), Is.Null);
         Assert.That(asm.GetType("MindAttic.Media.Capture.Tray.TrayApp")!.GetMethod("OpenSettings",
@@ -305,18 +305,23 @@ public class TraySettingsTests
     [TestCase(System.Windows.Forms.Keys.F24, "F24")]
     public void A_pressed_key_becomes_hotkey_text_the_parser_reads_back(System.Windows.Forms.Keys keys, string expected)
     {
-        var text = HotkeyText.From(keys);
+        var text = HotkeyFrom(keys);
         Assert.That(text, Is.EqualTo(expected));
         Assert.That(GlobalHotkeys.TryParse(text!, out _, out var vk), Is.True);
         Assert.That(vk, Is.EqualTo((uint)(keys & System.Windows.Forms.Keys.KeyCode)));
     }
 
+    private static string? HotkeyFrom(System.Windows.Forms.Keys keys) => HotkeyText.From(
+        (keys.HasFlag(System.Windows.Forms.Keys.Control) ? HotkeyText.Ctrl : 0) | (keys.HasFlag(System.Windows.Forms.Keys.Alt) ? HotkeyText.Alt : 0)
+            | (keys.HasFlag(System.Windows.Forms.Keys.Shift) ? HotkeyText.Shift : 0),
+        (uint)(keys & System.Windows.Forms.Keys.KeyCode));
+
     [Test]
     public void Modifiers_alone_and_unsupported_keys_are_not_hotkeys()
     {
-        Assert.That(HotkeyText.From(System.Windows.Forms.Keys.ControlKey | System.Windows.Forms.Keys.Control), Is.Null);
-        Assert.That(HotkeyText.From(System.Windows.Forms.Keys.ShiftKey | System.Windows.Forms.Keys.Shift), Is.Null);
-        Assert.That(HotkeyText.From(System.Windows.Forms.Keys.OemPeriod), Is.Null);
+        Assert.That(HotkeyFrom(System.Windows.Forms.Keys.ControlKey | System.Windows.Forms.Keys.Control), Is.Null);
+        Assert.That(HotkeyFrom(System.Windows.Forms.Keys.ShiftKey | System.Windows.Forms.Keys.Shift), Is.Null);
+        Assert.That(HotkeyFrom(System.Windows.Forms.Keys.OemPeriod), Is.Null);
     }
 
     [Test]

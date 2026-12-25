@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Settings live in MindAttic Vault (edited in MindAttic.Vault.Desktop). -->
+    <PackageReference Include="MindAttic.Vault" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="capture-tray" />
     <InternalsVisibleTo Include="MindAttic.Media.Capture.UiHost" />
     <InternalsVisibleTo Include="MindAttic.Media.Capture.Windows.Tests" />

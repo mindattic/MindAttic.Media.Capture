@@ -20,11 +20,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Settings live in MindAttic Vault (edited in MindAttic.Vault.Desktop). -->
-    <PackageReference Include="MindAttic.Vault" Version="8.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
     <InternalsVisibleTo Include="MindAttic.Media.Capture.Windows.Tests" />
   </ItemGroup>
 
