@@ -61,6 +61,10 @@ manifest under `R:\MindAttic\Media\Capture\{RepoName}`.
 - `src/MindAttic.Media.Capture.UiHost` — `MindAttic.Media.Capture.UiHost.exe`, the hand recorder with no window: `TrayController` on
   `MindAttic.Components.Electron.Host`, publishing its state as `capture.*` paths and answering
   every tray action as a method (`docs/electron/contract.md`). It and `capture-tray.exe` never run together.
+- `src/MindAttic.Media.Capture.Electron` — the hand recorder's Electron app, on the MindAttic.Components kit (`npm install`, then
+  `npm run build` or `npm run dev`). Its main process finds or starts the UiHost, restarts it after a crash and stops it on
+  quit, waiting for a recording to be saved. The window stays hidden until the UiHost can't run, then says why. No tray icon yet
+  (M.CAPT-T343).
 - `unity/com.mindattic.media.capture`, `unreal/MindAttic.Media.Capture.Unreal` — engine packages.
 - `tests/MindAttic.Media.Capture.Tests`, `tests/MindAttic.Media.Capture.Windows.Tests` — NUnit.
 
