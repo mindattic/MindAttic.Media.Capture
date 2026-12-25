@@ -1,25 +1,31 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    MindAttic.Media.Capture's run menu: 1) Redeploy  2) Run Debug  3) Run Release  (the MindAttic standard, MAT-T279).
+    MindAttic.Media.Capture's run menu: 1) Run  2) Redeploy  3) Run Electron  4) Exit  (the MindAttic standard, MAT-T279).
 
 .DESCRIPTION
     A thin wrapper over the shared deploy-lib.ps1 (Invoke-AppRun, MAT-T300). run.bat beside it (written by
     deploy-lib.ps1's Write-RunBat) opens the same menu on a double-click.
-      1) Redeploy     builds the capture agent (capture.exe) and the tray recorder (capture-tray.exe), Release,
-                      framework-dependent, flat into <Release folder>\MindAttic.Media.Capture (R:\Apps, MAT-T550)
-      2) Run Debug    the repo's Debug tray in this console; extra arguments pass through
-      3) Run Release  the deployed capture-tray.exe, started the way a double-click would start it
-    Picks combine: 13 is Deploy & Run. Unattended callers (agents, /deploy) pass -Redeploy: no switch opens the menu.
+      1) Run          the deployed capture-tray.exe, started the way a double-click would start it
+      2) Redeploy     builds the capture agent (capture.exe), the tray recorder (capture-tray.exe), the UiHost and the
+                      Electron app (MindAttic.Media.Capture.Electron.exe), Release, flat into
+                      <Release folder>\MindAttic.Media.Capture (R:\Apps, MAT-T550)
+      3) Run Electron the deployed MindAttic.Media.Capture.Electron.exe (-RunElectron)
+    Picks combine: 21 is Redeploy, then Run; 23 is Redeploy, then Run Electron. Unattended callers (agents, /deploy) pass
+    -Redeploy: no switch opens the menu. -RunDebug, not on the menu, runs the repo's Debug tray in this console; extra
+    arguments pass through.
 
-    Capture's own differences, in the override block below:
-      - Plan publishes the agent and tray projects only, not single-file (the agent's Playwright driver sits beside
-        it in .playwright).
+    Capture's own differences, in the override block below and after it:
+      - Plan is tools\publish.ps1: the agent, tray and UiHost projects, framework-dependent and not single-file (the
+        agent's Playwright driver sits beside it in .playwright), then npm ci and npm run dist in the Electron folder.
+        Everything is built before the deploy folder is touched.
       - PostBuild runs the tray with --write-settings-manifest so MindAttic Vault shows this build's settings.
       - After the Release build it stops the tray running from the deploy's Run folder (waiting out a recording),
-        installs that build there (tools\install.ps1 -From: DesktopCapture finds capture.exe there, and the "MindAttic
-        Media Capture" desktop shortcut opens the tray from there) and restarts the tray if it was running. Run is on
-        deploy-lib's Keep list, so the swap itself never force-stops the tray mid-recording or an app's running export.
+        installs that build there (tools\install.ps1 -From, without the Electron app's files: DesktopCapture finds
+        capture.exe there, and the "MindAttic Media Capture" desktop shortcut opens the tray from there) and restarts
+        the tray if it was running. Run is on deploy-lib's Keep list, so the swap itself never force-stops the tray
+        mid-recording or an app's running export.
+      - deploy-lib's menu has no Run Electron entry, so this script asks the menu itself.
 
     Callers from before the shared menu: -Launch means -Redeploy -RunRelease, -Force means -Redeploy.
 
@@ -27,11 +33,13 @@
     .\run.ps1                    the menu
     .\run.ps1 -Redeploy          build Release, deploy it and install it
     .\run.ps1 -Redeploy -RunRelease -DryRun
+    .\run.ps1 -RunElectron
 #>
 param(
     [switch]$Redeploy,
     [switch]$RunDebug,
     [switch]$RunRelease,
+    [switch]$RunElectron,
     [switch]$DryRun,
     [switch]$Launch,
     [switch]$Force,
@@ -43,8 +51,9 @@ $repoRoot = $PSScriptRoot
 $Override = @{
     Exe       = 'capture-tray.exe'
     Plan      = @{
-        Kind    = 'script'
-        Command = 'dotnet publish src\MindAttic.Media.Capture.Agent\MindAttic.Media.Capture.Agent.csproj -c {config} -o "{out}" -nologo -v q && dotnet publish src\MindAttic.Media.Capture.Tray\MindAttic.Media.Capture.Tray.csproj -c {config} -o "{out}" -nologo -v q'
+        Kind   = 'outscript'
+        Script = "$PSScriptRoot\tools\publish.ps1"
+        Param  = 'Out'
     }
     PostBuild = {
         param($Config, $Out)
@@ -101,5 +110,39 @@ function Find-DeployLib {
 }
 
 . (Find-DeployLib)
-Invoke-AppRun -Repo $PSScriptRoot -Redeploy:($Redeploy -or $Launch -or $Force) -RunDebug:$RunDebug -RunRelease:($RunRelease -or $Launch) `
-    -DryRun:$DryRun -AppArgs $AppArgs -Override $Override
+$Redeploy = [switch]($Redeploy -or $Launch -or $Force)
+$RunRelease = [switch]($RunRelease -or $Launch)
+
+if (-not ($Redeploy -or $RunDebug -or $RunRelease -or $RunElectron)) {
+    $shown = Get-DeployTarget -RepoName 'MindAttic.Media.Capture'
+    Write-Host ''
+    Write-Host '  MindAttic.Media.Capture' -ForegroundColor Cyan
+    Write-Host "  [1] Run           Start the deployed tray recorder in $shown"
+    Write-Host "  [2] Redeploy      Build Release and deploy it to $shown (what /release does)"
+    Write-Host "  [3] Run Electron  Start the deployed Electron app in $shown"
+    Write-Host '  [4] Exit'
+    Write-Host '  21 = Redeploy, then Run; 23 = Redeploy, then Run Electron.' -ForegroundColor DarkGray
+    while ($true) {
+        $choice = (Read-Host '  Choose') -replace '[\s,\[\]]', ''
+        if ($choice -match '^(4|[qQxX])?$') { return }
+        if ($choice -match '^[123]+$') { break }
+        Write-Host '  Pick 1, 2, 3, 21, 23 or 4.' -ForegroundColor Yellow
+    }
+    $RunRelease = [switch]$choice.Contains('1')
+    $Redeploy = [switch]$choice.Contains('2')
+    $RunElectron = [switch]$choice.Contains('3')
+}
+
+if ($Redeploy -or $RunDebug -or $RunRelease) {
+    Invoke-AppRun -Repo $PSScriptRoot -Redeploy:$Redeploy -RunDebug:$RunDebug -RunRelease:$RunRelease `
+        -DryRun:$DryRun -AppArgs $AppArgs -Override $Override
+}
+
+if ($RunElectron) {
+    $target = Get-DeployTarget -RepoName 'MindAttic.Media.Capture'
+    $electron = Join-Path $target 'MindAttic.Media.Capture.Electron.exe'
+    if ($DryRun) { Write-Host "  would run Electron : `"$electron`"" -ForegroundColor Yellow; return }
+    if (-not (Test-Path -LiteralPath $electron)) { throw "No Electron app in $target; choose [2] Redeploy first." }
+    Write-Host "== Run Electron : $electron" -ForegroundColor Cyan
+    Start-Process -FilePath $electron -WorkingDirectory $target
+}

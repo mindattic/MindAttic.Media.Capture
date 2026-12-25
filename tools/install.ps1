@@ -25,10 +25,13 @@ try {
         }
     }
     Get-ChildItem $bin -Recurse -File -Filter *.old | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+    # The Electron app runs from the deploy folder itself; Run holds only the tray and the agent (tools\publish.ps1).
+    $electronList = Join-Path $stage '.electron-files.txt'
+    $electronFiles = if (Test-Path -LiteralPath $electronList) { @(Get-Content -LiteralPath $electronList) } else { @() }
     $moved = 0
     foreach ($file in Get-ChildItem $stage -Recurse -File) {
         $rel = $file.FullName.Substring($stage.Length + 1)
-        if ($rel -like 'Run\*') { continue }
+        if ($rel -like 'Run\*' -or $electronFiles -contains $rel) { continue }
         $target = Join-Path $bin $rel
         New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
         try {

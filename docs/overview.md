@@ -61,10 +61,11 @@ The agent and the tray recorder are installed together (see Install and deploy b
 `run.ps1` (or a double-click on `run.bat` beside it) opens the MindAttic run menu from the shared `deploy-lib.ps1`:
 
 1. **Run** starts the deployed `capture-tray.exe` as a double-click would.
-2. **Redeploy** builds the agent (`capture.exe`) and tray recorder (`capture-tray.exe`) Release (framework-dependent) flat into `R:\Apps\MindAttic.Media.Capture` (the Release folder, MAT-T550), then installs the Release build.
-3. **Exit**.
+2. **Redeploy** builds the agent (`capture.exe`), tray recorder (`capture-tray.exe`), UiHost and Electron app (`MindAttic.Media.Capture.Electron.exe`) Release flat into `R:\Apps\MindAttic.Media.Capture` (the Release folder, MAT-T550), then installs the tray and agent. Everything is built before anything is replaced.
+3. **Run Electron** starts the deployed Electron app; the tray stays the default.
+4. **Exit**.
 
-Picks combine: `21` is Redeploy, then Run. `-RunDebug`, not on the menu, runs the repo's Debug `capture-tray.exe` in the console; extra arguments pass through.
+Picks combine: `21` is Redeploy, then Run; `23` is Redeploy, then Run Electron (`-RunElectron`). `-RunDebug`, not on the menu, runs the repo's Debug `capture-tray.exe` in the console; extra arguments pass through.
 
 ```powershell
 .\run.ps1                         # the menu

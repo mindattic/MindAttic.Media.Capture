@@ -9,6 +9,7 @@
     "dev": "mindattic-electron dev",
     "build": "mindattic-electron build",
     "release": "mindattic-electron release",
+    "dist": "mindattic-electron release",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write ."
