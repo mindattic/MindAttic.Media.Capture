@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MindAttic.Media.Capture.Windows\MindAttic.Media.Capture.Windows.csproj" />
+    <ProjectReference Include="..\MindAttic.Media.Capture.Tray.Core\MindAttic.Media.Capture.Tray.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

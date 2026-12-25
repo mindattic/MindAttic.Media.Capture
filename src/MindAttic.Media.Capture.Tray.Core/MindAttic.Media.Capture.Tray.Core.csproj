@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The hand recorder's logic with no UI framework, so a headless host can run it: never add UseWindowsForms or UseWPF. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>MindAttic.Media.Capture.Tray</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- HOUSE-LAW-1: whole-number versions only; bump the major. -->
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MindAttic.Media.Capture.Windows\MindAttic.Media.Capture.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="capture-tray" />
+    <InternalsVisibleTo Include="MindAttic.Media.Capture.UiHost" />
+    <InternalsVisibleTo Include="MindAttic.Media.Capture.Windows.Tests" />
+  </ItemGroup>
+
+</Project>

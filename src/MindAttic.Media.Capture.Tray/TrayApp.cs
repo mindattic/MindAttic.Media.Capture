@@ -22,7 +22,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly TraySettings _settings;
     private readonly MindAttic.Vault.Settings.JsonSettingsStore<TraySettings> _store = TraySettings.CreateStore();
     private readonly FileSystemWatcher? _settingsWatcher;
-    private readonly HotkeyWindow _hotkeys = new();
+    private readonly HotkeyBindings _hotkeys = new();
     private readonly AppWatcher _watcher;
     // The started app being recorded; its exit stops the recording.
     private Process? _recordingApp;
@@ -86,7 +86,7 @@ internal sealed class TrayApp : ApplicationContext
             }
             UpdateIcon();
         };
-        _hotkeys.Pressed += OnHotkey;
+        _hotkeys.Pressed += hotkey => ui.Post(_ => OnHotkey(hotkey), null);
         _watcher = new AppWatcher(() => _settings.Apps, () => _settings.RecordMindAtticApps, path => _mindAttic.Matches(path));
         _watcher.WindowReady += (path, pid, window) => _ = OnAppStartedAsync(path, pid, window);
         RegisterHotkeys();
@@ -129,22 +129,8 @@ internal sealed class TrayApp : ApplicationContext
 
     private void RegisterHotkeys()
     {
-        if (TryRegisterHotkeys() is { } problem) ShowError("Hotkey not available", problem);
+        if (_hotkeys.Register(_settings.Hotkeys()) is { } problem) ShowError("Hotkey not available", problem);
     }
-
-    private string? TryRegisterHotkeys()
-    {
-        _hotkeyProblems.Clear();
-        foreach (var (action, keys) in _settings.Hotkeys())
-            if (_hotkeys.Register(action, keys) is { } problem) _hotkeyProblems[action] = problem;
-        return _hotkeyProblems.Count > 0 ? string.Join(Environment.NewLine, _hotkeyProblems.Values) : null;
-    }
-
-    // Why each hotkey that should be bound isn't (another app holds it, or it doesn't parse); shown in the Hotkeys menu.
-    private readonly Dictionary<TrayHotkey, string> _hotkeyProblems = [];
-
-    // A hotkey change saved in Vault that was refused, so the previous hotkeys are still in use; null once one applies.
-    private string? _refusedHotkeySave;
 
     /// <summary>What each hotkey does, as the Hotkeys menu names it.</summary>
     internal static string HotkeyLabel(TrayHotkey hotkey) => hotkey switch
@@ -165,15 +151,15 @@ internal sealed class TrayApp : ApplicationContext
         foreach (var (action, keys) in _settings.Hotkeys().OrderBy(h => h.Action == TrayHotkey.Screenshot))
         {
             var binding = string.IsNullOrWhiteSpace(keys) ? "Off" : keys;
-            var text = _hotkeyProblems.ContainsKey(action) ? $"{HotkeyLabel(action)} (not available)" : HotkeyLabel(action);
+            var text = _hotkeys.Problems.ContainsKey(action) ? $"{HotkeyLabel(action)} (not available)" : HotkeyLabel(action);
             menu.DropDownItems.Add(new ToolStripMenuItem(text, null, (_, _) => OpenSettings())
             {
                 ShortcutKeyDisplayString = binding,
-                ToolTipText = _hotkeyProblems.TryGetValue(action, out var why) ? why : "Click to change it in Settings.",
-                ForeColor = _hotkeyProblems.ContainsKey(action) ? Color.Firebrick : SystemColors.ControlText,
+                ToolTipText = _hotkeys.Problems.TryGetValue(action, out var why) ? why : "Click to change it in Settings.",
+                ForeColor = _hotkeys.Problems.ContainsKey(action) ? Color.Firebrick : SystemColors.ControlText,
             });
         }
-        if (_refusedHotkeySave is { } refused)
+        if (_hotkeys.RefusedSave is { } refused)
         {
             menu.DropDownItems.Add(new ToolStripSeparator());
             menu.DropDownItems.Add(new ToolStripMenuItem(Ellipsize("Change not applied: " + refused), null, (_, _) => OpenSettings())
@@ -202,27 +188,13 @@ internal sealed class TrayApp : ApplicationContext
         // SaveRegion would persist the loss, so keep the last good settings until the file reads cleanly. A missing
         // or empty file (TryLoad's success-with-defaults cases) is skipped the same way.
         if (!HasSavedSettings(_store.FilePath) || !_store.TryLoad(out var next)) return;
-        if (next.RecordHotkey != _settings.RecordHotkey || next.ScreenshotHotkey != _settings.ScreenshotHotkey
-            || next.FocusedRecordHotkey != _settings.FocusedRecordHotkey)
+        if (!next.Hotkeys().SequenceEqual(_settings.Hotkeys()))
         {
-            var (oldRecord, oldShot, oldFocused) = (_settings.RecordHotkey, _settings.ScreenshotHotkey, _settings.FocusedRecordHotkey);
-            var before = _settings.Hotkeys();
-            (_settings.RecordHotkey, _settings.ScreenshotHotkey, _settings.FocusedRecordHotkey) =
-                (next.RecordHotkey, next.ScreenshotHotkey, next.FocusedRecordHotkey);
-            TryRegisterHotkeys();
-            // Only a binding this save changed can refuse it: one that was already unbound (another app holds it)
-            // must not veto an unrelated, valid change.
-            var changed = _settings.Hotkeys().Where(h => before.First(b => b.Action == h.Action).Keys != h.Keys).Select(h => h.Action).ToList();
-            var refused = changed.Where(_hotkeyProblems.ContainsKey).Select(a => _hotkeyProblems[a]).ToList();
-            if (refused.Count > 0)
-            {
-                var problem = string.Join(Environment.NewLine, refused);
-                (_settings.RecordHotkey, _settings.ScreenshotHotkey, _settings.FocusedRecordHotkey) = (oldRecord, oldShot, oldFocused);
-                TryRegisterHotkeys();
-                _refusedHotkeySave = problem.Replace(Environment.NewLine, " ");
+            if (_hotkeys.Apply(_settings.Hotkeys(), next.Hotkeys()) is { } problem)
                 ShowError("Hotkey not available", problem + Environment.NewLine + "Keeping the previous hotkeys.");
-            }
-            else _refusedHotkeySave = null;
+            else
+                (_settings.RecordHotkey, _settings.ScreenshotHotkey, _settings.FocusedRecordHotkey) =
+                    (next.RecordHotkey, next.ScreenshotHotkey, next.FocusedRecordHotkey);
         }
         _settings.OutputRoot = next.OutputRoot;
         _settings.DefaultVideo = next.DefaultVideo;
