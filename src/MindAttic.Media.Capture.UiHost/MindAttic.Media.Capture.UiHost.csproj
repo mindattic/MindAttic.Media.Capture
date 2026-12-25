@@ -17,7 +17,14 @@
 
   <ItemGroup>
     <!-- Brings MindAttic.Log, which the host's ILogger writes to. -->
-    <PackageReference Include="MindAttic.Components.Electron.Host" Version="9.0.0" />
+    <PackageReference Include="MindAttic.Components.Electron.Host" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- The contract's npm files are sources of contract/Generated, not web content to publish. -->
+  <ItemGroup>
+    <Content Remove="contract\**" />
+    <None Remove="contract\node_modules\**" />
+    <Compile Remove="contract\node_modules\**" />
   </ItemGroup>
 
   <ItemGroup>

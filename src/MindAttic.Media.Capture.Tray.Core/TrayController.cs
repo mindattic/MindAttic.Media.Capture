@@ -12,6 +12,14 @@ internal enum TrayNotificationLevel { Info, Warning, Error }
 /// <param name="ClickOpens">The file (shown selected in Explorer) or folder a click opens; null when a click does nothing.</param>
 internal sealed record TrayNotification(string Title, string Text, TrayNotificationLevel Level, string? ClickOpens);
 
+/// <summary>Why a recording or screenshot failed.</summary>
+/// <param name="Error">The engine's category; null when it gave only a message.</param>
+internal sealed record CaptureFailure(CaptureKind Kind, string Message, CaptureError? Error)
+{
+    /// <summary>Refused because a recording already runs: nothing was tried, so nothing is notified.</summary>
+    public static readonly CaptureFailure Busy = new(CaptureKind.Recording, "Another recording is running.", null);
+}
+
 /// <summary>"Do you want to start recording?", asked while the recording already runs.</summary>
 /// <param name="Name">The program being recorded.</param>
 /// <param name="Seconds">How long to wait before answering Yes.</param>
@@ -89,6 +97,12 @@ internal sealed partial class TrayController
     public event Action? StateChanged;
 
     public event Action<TrayNotification>? Notification;
+
+    /// <summary>A recording or screenshot was saved; each part of a program recording is one. Its <see cref="Notification"/> came first.</summary>
+    public event Action<CaptureResult>? CaptureFinished;
+
+    /// <summary>A recording didn't start or wasn't saved, or a screenshot wasn't taken. Its <see cref="Notification"/> came first.</summary>
+    public event Action<CaptureFailure>? CaptureFailed;
 
     public RecorderState State => _recorder.State;
     public TimeSpan Elapsed => _recorder.Elapsed;
@@ -245,19 +259,17 @@ internal sealed partial class TrayController
     }
 
     /// <summary>Arms and records <paramref name="target"/>. Null once it records; else why it doesn't.</summary>
-    public Task<string?> RecordAsync(ArmedTarget target) => RecordAsync(target, arm: true);
+    public Task<CaptureFailure?> RecordAsync(ArmedTarget target) => RecordAsync(target, arm: true);
 
     /// <summary>
     /// Records the window in front, resolved now, so one key records whatever app is in front. It doesn't re-arm the
     /// Record hotkey, which keeps the screen, app or area chosen before. Null once it records; else why it doesn't.
     /// </summary>
-    public Task<string?> RecordFocusedAsync() => RecordAsync(FocusedTarget(), arm: false);
+    public Task<CaptureFailure?> RecordFocusedAsync() => RecordAsync(FocusedTarget(), arm: false);
 
-    private const string Busy = "Another recording is running.";
-
-    private async Task<string?> RecordAsync(ArmedTarget target, bool arm)
+    private async Task<CaptureFailure?> RecordAsync(ArmedTarget target, bool arm)
     {
-        if (State != RecorderState.Idle) return Busy;
+        if (State != RecorderState.Idle) return CaptureFailure.Busy;
         if (arm) Armed = target;
         try
         {
@@ -266,8 +278,7 @@ internal sealed partial class TrayController
         }
         catch (CaptureException ex)
         {
-            NotifyError("Recording failed to start", ex.Message);
-            return ex.Message;
+            return Fail("Recording failed to start", CaptureKind.Recording, ex);
         }
     }
 
@@ -295,7 +306,7 @@ internal sealed partial class TrayController
     }
 
     /// <summary>Arms and shoots <paramref name="target"/>, recording or not. Null once it is saved; else why it wasn't.</summary>
-    public async Task<string?> ScreenshotAsync(ArmedTarget target)
+    public async Task<CaptureFailure?> ScreenshotAsync(ArmedTarget target)
     {
         Armed = target;
         RaiseStateChanged();
@@ -303,13 +314,23 @@ internal sealed partial class TrayController
         {
             var result = await _recorder.ScreenshotAsync(target.Target, target.App, target.Label, TrayFormats.Screenshot(target.Image));
             Report(result);
-            return result.Succeeded ? null : result.Error ?? "Unknown error.";
+            return result.Succeeded ? null : FailureOf(result);
         }
         catch (CaptureException ex)
         {
-            NotifyError("Screenshot failed", ex.Message);
-            return ex.Message;
+            return Fail("Screenshot failed", CaptureKind.Screenshot, ex);
         }
+    }
+
+    /// <summary>The failure of a capture that ended without its files.</summary>
+    public static CaptureFailure FailureOf(CaptureResult result) => new(result.Kind, result.Error ?? "Unknown error.", null);
+
+    private CaptureFailure Fail(string title, CaptureKind kind, CaptureException ex)
+    {
+        NotifyError(title, ex.Message);
+        var failure = new CaptureFailure(kind, ex.Message, ex.Error);
+        CaptureFailed?.Invoke(failure);
+        return failure;
     }
 
     // ---- Saved regions ----
@@ -419,8 +440,13 @@ internal sealed partial class TrayController
         {
             SetLastCapture(result.PrimaryFile);
             Notify(title, text, clickOpens: result.PrimaryFile);
+            CaptureFinished?.Invoke(result);
         }
-        else Notify(title, text, TrayNotificationLevel.Error, _recorder.LastSessionFolder);
+        else
+        {
+            Notify(title, text, TrayNotificationLevel.Error, _recorder.LastSessionFolder);
+            CaptureFailed?.Invoke(FailureOf(result));
+        }
     }
 
     private void SetLastCapture(string? file)

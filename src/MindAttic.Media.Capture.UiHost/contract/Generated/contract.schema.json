@@ -1,0 +1,1489 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mindattic:contract:Capture",
+  "title": "Capture contract",
+  "methods": {
+    "capture.record": {
+      "description": "Arms the target and records it. Answers once it records.",
+      "timeoutMs": 60000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "armed",
+                  "screen",
+                  "window",
+                  "region",
+                  "area"
+                ]
+              },
+              "screen": {
+                "type": "integer",
+                "description": "With kind screen: its index in capture.monitors."
+              },
+              "window": {
+                "type": "string",
+                "description": "With kind window: its id from targets.windows."
+              },
+              "region": {
+                "type": "string",
+                "description": "With kind region: the saved region's name."
+              },
+              "area": {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "integer"
+                      },
+                      "y": {
+                        "type": "integer"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A rectangle in physical pixels on the virtual desktop."
+                  },
+                  "ratio": {
+                    "type": "string",
+                    "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+                  },
+                  "video": {
+                    "type": "string",
+                    "enum": [
+                      "losslessAndMp4",
+                      "lossless",
+                      "mp4",
+                      "gif"
+                    ]
+                  },
+                  "image": {
+                    "type": "string",
+                    "enum": [
+                      "png",
+                      "jpg",
+                      "webP",
+                      "bmp",
+                      "rawBgra"
+                    ]
+                  }
+                },
+                "required": [
+                  "bounds",
+                  "ratio",
+                  "video",
+                  "image"
+                ],
+                "additionalProperties": false,
+                "description": "With kind area."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "description": "What to capture. Kind armed, what the hotkeys capture now, needs no other field; each other kind needs its own."
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.recordFocused": {
+      "description": "Records the window in front, or the screen under the mouse with none. Arms nothing. Answers once it records.",
+      "timeoutMs": 60000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.recordProgram": {
+      "description": "Record From: records the window's program with audio and follows it across windows and sizes. Answers once it records.",
+      "timeoutMs": 60000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.stop": {
+      "description": "Stops the recording and answers once its files are written.",
+      "timeoutMs": 21600000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the files written, the main one first."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long the recording is; 0 for a screenshot."
+          }
+        },
+        "required": [
+          "files",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "capture.dispose": {
+      "description": "Stops the recording and saves nothing.",
+      "timeoutMs": 60000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.screenshot": {
+      "description": "Arms the target and takes a screenshot of it, recording or not. Answers once it is saved.",
+      "timeoutMs": 60000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "armed",
+                  "screen",
+                  "window",
+                  "region",
+                  "area"
+                ]
+              },
+              "screen": {
+                "type": "integer",
+                "description": "With kind screen: its index in capture.monitors."
+              },
+              "window": {
+                "type": "string",
+                "description": "With kind window: its id from targets.windows."
+              },
+              "region": {
+                "type": "string",
+                "description": "With kind region: the saved region's name."
+              },
+              "area": {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "integer"
+                      },
+                      "y": {
+                        "type": "integer"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A rectangle in physical pixels on the virtual desktop."
+                  },
+                  "ratio": {
+                    "type": "string",
+                    "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+                  },
+                  "video": {
+                    "type": "string",
+                    "enum": [
+                      "losslessAndMp4",
+                      "lossless",
+                      "mp4",
+                      "gif"
+                    ]
+                  },
+                  "image": {
+                    "type": "string",
+                    "enum": [
+                      "png",
+                      "jpg",
+                      "webP",
+                      "bmp",
+                      "rawBgra"
+                    ]
+                  }
+                },
+                "required": [
+                  "bounds",
+                  "ratio",
+                  "video",
+                  "image"
+                ],
+                "additionalProperties": false,
+                "description": "With kind area."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "description": "What to capture. Kind armed, what the hotkeys capture now, needs no other field; each other kind needs its own."
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.arm": {
+      "description": "Makes the target what the hotkeys capture.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "armed",
+                  "screen",
+                  "window",
+                  "region",
+                  "area"
+                ]
+              },
+              "screen": {
+                "type": "integer",
+                "description": "With kind screen: its index in capture.monitors."
+              },
+              "window": {
+                "type": "string",
+                "description": "With kind window: its id from targets.windows."
+              },
+              "region": {
+                "type": "string",
+                "description": "With kind region: the saved region's name."
+              },
+              "area": {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "integer"
+                      },
+                      "y": {
+                        "type": "integer"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A rectangle in physical pixels on the virtual desktop."
+                  },
+                  "ratio": {
+                    "type": "string",
+                    "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+                  },
+                  "video": {
+                    "type": "string",
+                    "enum": [
+                      "losslessAndMp4",
+                      "lossless",
+                      "mp4",
+                      "gif"
+                    ]
+                  },
+                  "image": {
+                    "type": "string",
+                    "enum": [
+                      "png",
+                      "jpg",
+                      "webP",
+                      "bmp",
+                      "rawBgra"
+                    ]
+                  }
+                },
+                "required": [
+                  "bounds",
+                  "ratio",
+                  "video",
+                  "image"
+                ],
+                "additionalProperties": false,
+                "description": "With kind area."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "description": "What to capture. Kind armed, what the hotkeys capture now, needs no other field; each other kind needs its own."
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "capture.answerQuestion": {
+      "description": "Answers capture.question: keep the recording, or dispose of it.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "keep": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "keep"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "targets.windows": {
+      "description": "The open windows that can be captured.",
+      "timeoutMs": 15000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Names the window for as long as it is open."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "process": {
+                  "type": "string",
+                  "description": "The process's name, without .exe."
+                },
+                "pid": {
+                  "type": "integer"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The exe's full path; null when Windows won't say."
+                },
+                "icon": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its small icon, a PNG as a data URL."
+                },
+                "isProgram": {
+                  "type": "boolean",
+                  "description": "Its program's main window: the ones Record From lists."
+                },
+                "canAdd": {
+                  "type": "boolean",
+                  "description": "Its program can be added to Record on Next Start: the ones Add Running App lists."
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "process",
+                "pid",
+                "path",
+                "icon",
+                "isProgram",
+                "canAdd"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "windows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "targets.nextArea": {
+      "description": "Where an area selection starts: the last area used, or null before the first.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "bounds": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "integer"
+                      },
+                      "y": {
+                        "type": "integer"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A rectangle in physical pixels on the virtual desktop."
+                  },
+                  "ratio": {
+                    "type": "string",
+                    "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+                  },
+                  "video": {
+                    "type": "string",
+                    "enum": [
+                      "losslessAndMp4",
+                      "lossless",
+                      "mp4",
+                      "gif"
+                    ]
+                  },
+                  "image": {
+                    "type": "string",
+                    "enum": [
+                      "png",
+                      "jpg",
+                      "webP",
+                      "bmp",
+                      "rawBgra"
+                    ]
+                  }
+                },
+                "required": [
+                  "bounds",
+                  "ratio",
+                  "video",
+                  "image"
+                ],
+                "additionalProperties": false,
+                "description": "An area of the screen and the files a capture of it writes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "area"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "regions.save": {
+      "description": "Saves the area under a name, replacing a region of that name.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "area": {
+            "type": "object",
+            "properties": {
+              "bounds": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer"
+                  },
+                  "y": {
+                    "type": "integer"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "A rectangle in physical pixels on the virtual desktop."
+              },
+              "ratio": {
+                "type": "string",
+                "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+              },
+              "video": {
+                "type": "string",
+                "enum": [
+                  "losslessAndMp4",
+                  "lossless",
+                  "mp4",
+                  "gif"
+                ]
+              },
+              "image": {
+                "type": "string",
+                "enum": [
+                  "png",
+                  "jpg",
+                  "webP",
+                  "bmp",
+                  "rawBgra"
+                ]
+              }
+            },
+            "required": [
+              "bounds",
+              "ratio",
+              "video",
+              "image"
+            ],
+            "additionalProperties": false,
+            "description": "An area of the screen and the files a capture of it writes."
+          }
+        },
+        "required": [
+          "name",
+          "area"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "regions.delete": {
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "apps.add": {
+      "description": "Adds the program when it isn't listed yet and records its next start.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The program's full .exe path."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "apps.setNextStart": {
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "apps.setEveryStart": {
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "apps.remove": {
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The program's full .exe path."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "apps.setMindAttic": {
+      "description": "Whether every MindAttic app is recorded when it starts.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "files.openLast": {
+      "description": "Opens the last capture in its own program.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "files.revealLast": {
+      "description": "Shows the last capture selected in Explorer.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "files.openCapturesFolder": {
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "settings.setProgramAudio": {
+      "description": "The audio recorded with a program.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "enum": [
+              "none",
+              "app",
+              "appAndMic"
+            ]
+          }
+        },
+        "required": [
+          "audio"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "settings.open": {
+      "description": "Opens the recorder's settings in MindAttic Vault.",
+      "timeoutMs": 10000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "app.exit": {
+      "description": "Saves any recording, lets go of the hotkeys, answers, then stops the host.",
+      "timeoutMs": 21600000,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  "state": {
+    "capture.recorder": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "starting",
+            "recording",
+            "stopping"
+          ]
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "description": "0 when nothing is recorded."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What is being recorded; null when nothing is."
+        },
+        "area": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false,
+              "description": "A rectangle in physical pixels on the virtual desktop."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The screen area being recorded, for a border around it; null when idle or recording a screen or window."
+        }
+      },
+      "required": [
+        "state",
+        "elapsedSeconds",
+        "label",
+        "area"
+      ],
+      "additionalProperties": false
+    },
+    "capture.armed": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "What the hotkeys capture."
+    },
+    "capture.monitors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "bounds": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "additionalProperties": false,
+            "description": "A rectangle in physical pixels on the virtual desktop."
+          }
+        },
+        "required": [
+          "index",
+          "primary",
+          "bounds"
+        ],
+        "additionalProperties": false,
+        "description": "Index 0 is \"Screen 1\"."
+      }
+    },
+    "capture.regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "area": {
+            "type": "object",
+            "properties": {
+              "bounds": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer"
+                  },
+                  "y": {
+                    "type": "integer"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "A rectangle in physical pixels on the virtual desktop."
+              },
+              "ratio": {
+                "type": "string",
+                "description": "The shape it keeps when resized: Free, 16:9, 9:16, 1:1, 4:3, 3:4, 4:5, 21:9 or 1:2."
+              },
+              "video": {
+                "type": "string",
+                "enum": [
+                  "losslessAndMp4",
+                  "lossless",
+                  "mp4",
+                  "gif"
+                ]
+              },
+              "image": {
+                "type": "string",
+                "enum": [
+                  "png",
+                  "jpg",
+                  "webP",
+                  "bmp",
+                  "rawBgra"
+                ]
+              }
+            },
+            "required": [
+              "bounds",
+              "ratio",
+              "video",
+              "image"
+            ],
+            "additionalProperties": false,
+            "description": "An area of the screen and the files a capture of it writes."
+          }
+        },
+        "required": [
+          "name",
+          "area"
+        ],
+        "additionalProperties": false,
+        "description": "A saved region, known by its name."
+      }
+    },
+    "capture.apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nextStart": {
+            "type": "boolean"
+          },
+          "everyStart": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "name",
+          "nextStart",
+          "everyStart"
+        ],
+        "additionalProperties": false,
+        "description": "A program recorded when it starts, known by its exe's path."
+      }
+    },
+    "capture.hotkeys": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "record",
+                  "screenshot",
+                  "recordFocused"
+                ]
+              },
+              "keys": {
+                "type": "string",
+                "description": "E.g. Ctrl+Alt+Shift+R; empty when it is off."
+              },
+              "problem": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why it isn't bound; null when it is, or is off."
+              }
+            },
+            "required": [
+              "action",
+              "keys",
+              "problem"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "refusedSave": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the last change saved in Vault was refused, the hotkeys listed staying in use; else null."
+        }
+      },
+      "required": [
+        "keys",
+        "refusedSave"
+      ],
+      "additionalProperties": false
+    },
+    "capture.lastCapture": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "fileName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fileName"
+          ],
+          "additionalProperties": false,
+          "description": "The last file saved; null with none, or once it is gone."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "capture.settings": {
+      "type": "object",
+      "properties": {
+        "defaultVideo": {
+          "type": "string",
+          "enum": [
+            "losslessAndMp4",
+            "lossless",
+            "mp4",
+            "gif"
+          ]
+        },
+        "defaultImage": {
+          "type": "string",
+          "enum": [
+            "png",
+            "jpg",
+            "webP",
+            "bmp",
+            "rawBgra"
+          ]
+        },
+        "programAudio": {
+          "type": "string",
+          "enum": [
+            "none",
+            "app",
+            "appAndMic"
+          ]
+        },
+        "recordMindAtticApps": {
+          "type": "boolean"
+        },
+        "mindAtticFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The folders whose programs recordMindAtticApps records on start."
+        }
+      },
+      "required": [
+        "defaultVideo",
+        "defaultImage",
+        "programAudio",
+        "recordMindAtticApps",
+        "mindAtticFolders"
+      ],
+      "additionalProperties": false,
+      "description": "The settings the recorder's own menu shows. The rest are Vault's to show."
+    },
+    "capture.question": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "What capture.answerQuestion takes."
+            },
+            "name": {
+              "type": "string",
+              "description": "The program being recorded."
+            },
+            "seconds": {
+              "type": "integer",
+              "description": "How long it waits, from when it was asked, before the answer is Yes."
+            },
+            "near": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false,
+              "description": "A rectangle in physical pixels on the virtual desktop."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "seconds",
+            "near"
+          ],
+          "additionalProperties": false,
+          "description": "\"Do you want to start recording?\", asked while the recording already runs."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "events": {
+    "notify": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "clickOpens": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The full path of the file (shown selected in Explorer) or folder a click opens; null when a click does nothing."
+        }
+      },
+      "required": [
+        "title",
+        "text",
+        "level",
+        "clickOpens"
+      ],
+      "additionalProperties": false
+    },
+    "capture.finished": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "screenshot",
+            "recording"
+          ]
+        },
+        "saved": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The names of the files written, the main one first."
+            },
+            "seconds": {
+              "type": "number",
+              "description": "How long the recording is; 0 for a screenshot."
+            }
+          },
+          "required": [
+            "files",
+            "seconds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "saved"
+      ],
+      "additionalProperties": false
+    },
+    "capture.failed": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "screenshot",
+            "recording"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "captureError": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "invalidArgument",
+                "targetNotFound",
+                "ffmpegFailed",
+                "outputUnavailable",
+                "captureFailed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when the engine gave only a message."
+        }
+      },
+      "required": [
+        "kind",
+        "message",
+        "captureError"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

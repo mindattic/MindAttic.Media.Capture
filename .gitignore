@@ -16,3 +16,4 @@ main-tests-results/
 main-bisect-results/
 # Unity 7 writes an MSBuild project next to every asmdef, in file: packages too
 *.gen.csproj
+node_modules/

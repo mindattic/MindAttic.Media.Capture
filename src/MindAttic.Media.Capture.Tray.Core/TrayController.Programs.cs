@@ -122,7 +122,7 @@ internal sealed partial class TrayController
                 + (app is not null ? " It stays set to record its next start." : ""), TrayNotificationLevel.Warning);
             return;
         }
-        if (await StartProgramAsync(name, display, pid, window, automatic: true) is not { } session) return;
+        if ((await StartProgramAsync(name, display, pid, window, automatic: true)).Session is not { } session) return;
         // Looked up again: a settings save applied during the start replaces the registered apps.
         if (app is not null && FindApp(path) is { Armed: true } armed)
         {
@@ -148,12 +148,12 @@ internal sealed partial class TrayController
     /// audio and followed like an automatic start, with no prompt (you just asked for it).
     /// </summary>
     /// <returns>Null once it records; else why it doesn't.</returns>
-    public async Task<string?> RecordProgramAsync(WindowInfo window, string? path)
+    public async Task<CaptureFailure?> RecordProgramAsync(WindowInfo window, string? path)
     {
-        if (State != RecorderState.Idle) return Busy;
+        if (State != RecorderState.Idle) return CaptureFailure.Busy;
         var name = ProgramName(path, window);
         var display = Display(name, window);
-        if (await StartProgramAsync(name, display, window.ProcessId, window, automatic: false) is null) return "Recording failed to start.";
+        if ((await StartProgramAsync(name, display, window.ProcessId, window, automatic: false)).Failure is { } failure) return failure;
         Notify($"Recording {display}", "Lossless with audio. If it changes resolution or opens a new window, the recording follows it. "
             + KeepHint);
         return null;
@@ -167,12 +167,13 @@ internal sealed partial class TrayController
     private static string Display(string name, WindowInfo window) =>
         window.Title.Length > 0 && window.Title != name ? $"{name} ({window.Title})" : name;
 
-    /// <summary>Starts recording <paramref name="window"/> and follows its program; null when the recording didn't start.</summary>
-    private async Task<ProgramSession?> StartProgramAsync(string name, string display, int pid, WindowInfo window, bool automatic)
+    /// <summary>Starts recording <paramref name="window"/> and follows its program; or why the recording didn't start.</summary>
+    private async Task<(ProgramSession? Session, CaptureFailure? Failure)> StartProgramAsync(string name, string display, int pid, WindowInfo window, bool automatic)
     {
         var session = new ProgramSession(name, display, pid, window, automatic);
-        await RecordAsync(ProgramTarget(session, window), arm: false);
-        if (State != RecorderState.Recording) return null;
+        var failure = await RecordAsync(ProgramTarget(session, window), arm: false);
+        if (State != RecorderState.Recording)
+            return (null, failure ?? new CaptureFailure(CaptureKind.Recording, "The recording ended as it started.", null));
         try
         {
             _recordingApp = Process.GetProcessById(pid);
@@ -181,7 +182,8 @@ internal sealed partial class TrayController
         {
             _recordingApp = null;
         }
-        return _session = session;
+        _session = session;
+        return (session, null);
     }
 
     private ArmedTarget ProgramTarget(ProgramSession session, WindowInfo window)

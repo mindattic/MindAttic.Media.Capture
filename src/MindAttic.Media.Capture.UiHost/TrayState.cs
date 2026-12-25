@@ -1,48 +1,23 @@
 using MindAttic.Components.Electron.Host;
 using MindAttic.Media.Capture.Tray;
+using MindAttic.Media.Capture.UiHost.Contract;
 using MindAttic.Media.Capture.Windows;
 
 namespace MindAttic.Media.Capture.UiHost;
 
-/// <summary>A rectangle in physical pixels on the virtual desktop.</summary>
-internal sealed record BoundsSlice(int X, int Y, int Width, int Height)
+/// <summary>The recorder's own types as the contract's (contract/Generated).</summary>
+internal static class Slices
 {
-    public static BoundsSlice Of(PixelRect r) => new(r.X, r.Y, r.Width, r.Height);
+    /// <summary>The contract's enum value of the same name; throws when the contract lacks it.</summary>
+    public static T As<T>(this Enum value) where T : struct, Enum => Enum.Parse<T>(value.ToString());
+
+    public static BoundsSlice Bounds(PixelRect r) => new(r.X, r.Y, r.Width, r.Height);
+
+    public static AreaSlice Area(AreaChoice a) => new(Bounds(a.Region), a.Ratio.Name, a.Video.As<VideoFormatName>(), a.Image.As<ImageFormatName>());
+
+    /// <summary>File names only: the host opens a capture itself, so its folder isn't sent.</summary>
+    public static SavedCapture Saved(CaptureResult r) => new(r.Files.Select(f => Path.GetFileName(f)).ToList(), r.Duration.TotalSeconds);
 }
-
-/// <summary>The <c>capture.recorder</c> path.</summary>
-/// <param name="ElapsedSeconds">0 when nothing is recorded.</param>
-/// <param name="Label">What is being recorded; null when nothing is.</param>
-/// <param name="Area">The screen area being recorded, for a border around it; null when idle or recording a screen or window.</param>
-internal sealed record RecorderSlice(RecorderState State, long ElapsedSeconds, string? Label, BoundsSlice? Area);
-
-/// <summary>The <c>capture.armed</c> path: what the hotkeys capture.</summary>
-internal sealed record ArmedSlice(string Label);
-
-/// <summary>One of the <c>capture.monitors</c> path; its first is index 0, "Screen 1".</summary>
-internal sealed record MonitorSlice(int Index, bool Primary, BoundsSlice Bounds);
-
-/// <summary>One of the <c>capture.regions</c> path, known by its name.</summary>
-internal sealed record RegionSlice(string Name, string Ratio, BoundsSlice Bounds);
-
-/// <summary>One of the <c>capture.apps</c> path: a program recorded when it starts, known by its exe's path.</summary>
-internal sealed record AppSlice(string Path, string Name, bool NextStart, bool EveryStart);
-
-/// <param name="Keys">E.g. "Ctrl+Alt+Shift+R"; empty when it is off.</param>
-/// <param name="Problem">Why it isn't bound; null when it is, or is off.</param>
-internal sealed record HotkeySlice(TrayHotkey Action, string Keys, string? Problem);
-
-/// <summary>The <c>capture.hotkeys</c> path.</summary>
-/// <param name="RefusedSave">Why the last change saved in Vault was refused, the hotkeys listed staying in use; else null.</param>
-internal sealed record HotkeysSlice(IReadOnlyList<HotkeySlice> Keys, string? RefusedSave);
-
-/// <summary>The <c>capture.lastCapture</c> path; null with none, or once the file is gone. The host opens it, so its folder isn't sent.</summary>
-internal sealed record LastCaptureSlice(string FileName);
-
-/// <summary>The <c>capture.settings</c> path: the settings the recorder's own menu shows. The rest are Vault's to show.</summary>
-/// <param name="MindAtticFolders">The folders whose programs <paramref name="RecordMindAtticApps"/> records on start.</param>
-internal sealed record SettingsSlice(VideoFormat DefaultVideo, ImageFormat DefaultImage, AudioMode ProgramAudio, bool RecordMindAtticApps,
-    IReadOnlyList<string> MindAtticFolders);
 
 /// <summary>
 /// The controller as the host's state, a path each. Any change publishes them all once the work that made it is done; the state
@@ -51,10 +26,6 @@ internal sealed record SettingsSlice(VideoFormat DefaultVideo, ImageFormat Defau
 /// </summary>
 internal sealed class TrayState
 {
-    public const string Recorder = "capture.recorder", Armed = "capture.armed", Monitors = "capture.monitors", Regions = "capture.regions",
-        Apps = "capture.apps", Hotkeys = "capture.hotkeys", LastCapture = "capture.lastCapture", Settings = "capture.settings",
-        Question = "capture.question";
-
     private readonly TrayController _controller;
     private readonly KeepPrompt _prompt;
     private readonly IElectronState _state;
@@ -84,18 +55,19 @@ internal sealed class TrayState
         var c = _controller;
         var settings = c.Settings;
         var active = c.State is RecorderState.Recording or RecorderState.Stopping;
-        _state.Set(Recorder, new RecorderSlice(c.State, active ? (long)c.Elapsed.TotalSeconds : 0, active ? c.RecordingLabel : null,
-            c.RecordingArea is { } area ? BoundsSlice.Of(area) : null));
-        _state.Set(Armed, new ArmedSlice(c.Armed.Label));
-        _state.Set(Monitors, Desktop.GetMonitors().Select(m => new MonitorSlice(m.Index, m.IsPrimary, BoundsSlice.Of(m.Bounds))).ToList());
-        _state.Set(Regions, settings.Regions.Select(r => new RegionSlice(r.Name, r.Ratio, BoundsSlice.Of(r.Rect))).ToList());
-        _state.Set(Apps, settings.Apps.Select(a => new AppSlice(a.Path, a.Name, a.Armed, a.Always)).ToList());
-        _state.Set(Hotkeys, new HotkeysSlice(
-            settings.Hotkeys().Select(h => new HotkeySlice(h.Action, h.Keys, c.HotkeyProblems.GetValueOrDefault(h.Action))).ToList(),
+        _state.Set(CaptureStatePaths.Recorder, new RecorderSlice(c.State.As<RecorderStateName>(), active ? (long)c.Elapsed.TotalSeconds : 0, active ? c.RecordingLabel : null,
+            c.RecordingArea is { } area ? Slices.Bounds(area) : null));
+        _state.Set(CaptureStatePaths.Armed, new ArmedSlice(c.Armed.Label));
+        _state.Set(CaptureStatePaths.Monitors, Desktop.GetMonitors().Select(m => new MonitorSlice(m.Index, m.IsPrimary, Slices.Bounds(m.Bounds))).ToList());
+        _state.Set(CaptureStatePaths.Regions, settings.Regions.Select(r => new RegionSlice(r.Name, Slices.Area(r.ToChoice()))).ToList());
+        _state.Set(CaptureStatePaths.Apps, settings.Apps.Select(a => new AppSlice(a.Path, a.Name, a.Armed, a.Always)).ToList());
+        _state.Set(CaptureStatePaths.Hotkeys, new HotkeysSlice(
+            settings.Hotkeys().Select(h => new HotkeySlice(h.Action.As<HotkeyName>(), h.Keys, c.HotkeyProblems.GetValueOrDefault(h.Action))).ToList(),
             c.RefusedHotkeySave));
-        _state.Set(LastCapture, c.LastCapture is { } file ? new LastCaptureSlice(Path.GetFileName(file)) : null);
-        _state.Set(Settings, new SettingsSlice(settings.DefaultVideo, settings.DefaultImage, settings.ProgramAudio, settings.RecordMindAtticApps,
+        _state.Set(CaptureStatePaths.LastCapture, c.LastCapture is { } file ? new LastCaptureSlice(Path.GetFileName(file)) : null);
+        _state.Set(CaptureStatePaths.Settings, new SettingsSlice(settings.DefaultVideo.As<VideoFormatName>(),
+            settings.DefaultImage.As<ImageFormatName>(), settings.ProgramAudio.As<AudioModeName>(), settings.RecordMindAtticApps,
             c.MindAtticRoots.Select(Path.TrimEndingDirectorySeparator).ToList()));
-        _state.Set(Question, _prompt.Current);
+        _state.Set(CaptureStatePaths.Question, _prompt.Current);
     }
 }

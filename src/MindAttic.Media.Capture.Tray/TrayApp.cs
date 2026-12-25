@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using MindAttic.Media.Capture.Windows;
 
@@ -124,9 +123,9 @@ internal sealed class TrayApp : ApplicationContext
 
         _menu.Items.Add(new ToolStripSeparator());
         var last = _controller.LastCapture;
-        _menu.Items.Add(new ToolStripMenuItem("Open Last Capture", null, (_, _) => OpenFile(last!)) { Enabled = last is not null });
-        _menu.Items.Add(new ToolStripMenuItem("Show Last Capture in Folder", null, (_, _) => ShowInExplorer(last!)) { Enabled = last is not null });
-        _menu.Items.Add(new ToolStripMenuItem("Open Captures Folder", null, (_, _) => ShowInExplorer(_controller.CapturesFolder())));
+        _menu.Items.Add(new ToolStripMenuItem("Open Last Capture", null, (_, _) => CaptureFiles.Open(last!)) { Enabled = last is not null });
+        _menu.Items.Add(new ToolStripMenuItem("Show Last Capture in Folder", null, (_, _) => CaptureFiles.Show(last!)) { Enabled = last is not null });
+        _menu.Items.Add(new ToolStripMenuItem("Open Captures Folder", null, (_, _) => CaptureFiles.Show(_controller.CapturesFolder())));
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(AudioMenu());
         _menu.Items.Add(HotkeysMenu());
@@ -298,18 +297,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private void OnBalloonClicked(object? sender, EventArgs e)
     {
-        if (_balloonOpens is { } path) ShowInExplorer(path);
-    }
-
-    private static void ShowInExplorer(string path)
-    {
-        if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
-        else if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
-    }
-
-    private static void OpenFile(string path)
-    {
-        if (File.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (_balloonOpens is { } path) CaptureFiles.Show(path);
     }
 
     private void ShowState()

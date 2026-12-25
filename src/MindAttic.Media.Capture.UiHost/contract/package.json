@@ -1,0 +1,21 @@
+{
+  "name": "@mindattic/capture-contract",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The hand recorder's Bridge contract: types the Electron app's client and generates the UiHost's C# records.",
+  "type": "module",
+  "exports": {
+    ".": "./capture.contract.ts"
+  },
+  "scripts": {
+    "gen:contract": "mindattic-contract capture.contract.ts --out Generated",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && npm run gen:contract"
+  },
+  "dependencies": {
+    "@mindattic/electron-bridge": "file:../../../../MindAttic.Components/electron/MindAttic.Components.Electron.Bridge"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

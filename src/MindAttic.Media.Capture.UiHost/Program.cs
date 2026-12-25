@@ -1,6 +1,8 @@
 using MindAttic.Components.Electron.Host;
 using MindAttic.Media.Capture.Tray;
 using MindAttic.Media.Capture.UiHost;
+using MindAttic.Media.Capture.UiHost.Contract;
+using MindAttic.Media.Capture.UiHost.Methods;
 using MindAttic.Vault.Settings.Manifest;
 
 // MindAttic.Media.Capture.UiHost.exe (M.CAPT-T333): the hand recorder, headless, for the Electron app, which finds it through
@@ -30,9 +32,13 @@ builder.AddElectronHost(host =>
     host.LogComponent = "UiHost";
     // Long enough for the hotkeys to outlast a UI restart. With no UI left, nothing would show that it records.
     host.IdleExitAfter = TimeSpan.FromSeconds(Math.Max(1, settings.UiHostIdleExitSeconds));
-    // BrowserSessions stays off: only this user's Electron app, which reads the launch token, may drive a screen recorder.
+    // Only this user's Electron app, which reads the launch token, may drive a screen recorder. BrowserSessions stays off, and
+    // turning it on would still give a browser nothing until it is allowed here.
+    host.AuthorizeCall = call => ValueTask.FromResult(call.Session.TokenKind == HostTokenKind.Launch);
 });
-builder.Services.AddHostedService<CaptureHost>();
+builder.Services.AddSingleton<CaptureHost>();
+builder.Services.AddHostedService(services => services.GetRequiredService<CaptureHost>());
+builder.AddContract<ICaptureMethods, CaptureMethods>();
 
 await using var app = builder.Build();
 TaskScheduler.UnobservedTaskException += (_, e) => app.Logger.LogError(e.Exception, "Unobserved task exception");
